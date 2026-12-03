@@ -584,6 +584,9 @@ struct MediaViewer: View {
     var newIds: Set<Int> = []
     @State private var current: Int
     @State private var showTags = true
+    @State private var zoomed = false
+    @State private var dragDown: CGFloat = 0
+    @State private var slideshow = false
     @State private var tagging = false
     @State private var tagError: String?
 
@@ -605,7 +608,7 @@ struct MediaViewer: View {
         NavigationStack {
             TabView(selection: $current) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
-                    Group {
+                    ZoomableView(resetToken: current, isZoomed: $zoomed, onSingleTap: { withAnimation { showTags.toggle() } }) {
                         if m.isVideo {
                             CachedImage(key: "t\(m.id)", url: m.thumbURL, maxPixel: 360, contentMode: .fit, fallbacks: m.thumbFallbacks) {
                                 ProgressView().tint(.white)
@@ -630,16 +633,47 @@ struct MediaViewer: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture { withAnimation { showTags.toggle() } }
                     .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .background(Color.black.ignoresSafeArea())
+            // Swipe down to close (when not zoomed), like Photos.
+            .offset(y: dragDown)
+            .scaleEffect(1 - min(dragDown, 400) / 2000)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 20)
+                    .onChanged { v in
+                        guard !zoomed, v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) else { return }
+                        dragDown = v.translation.height
+                    }
+                    .onEnded { v in
+                        if !zoomed, dragDown > 120 || v.predictedEndTranslation.height > 350 { dismiss() }
+                        else { withAnimation(.spring(duration: 0.3)) { dragDown = 0 } }
+                    }
+            )
+            .background(Color.black.opacity(1 - min(dragDown, 300) / 450).ignoresSafeArea())
             .overlay(alignment: .bottom) {
-                if showTags, items.indices.contains(current) { info(items[current]) }
+                if showTags, !zoomed, dragDown == 0, items.indices.contains(current) {
+                    VStack(spacing: 0) {
+                        info(items[current])
+                        if items.count > 1 { filmstrip }
+                    }
+                }
             }
+            .toolbar(showTags && dragDown == 0 ? .visible : .hidden, for: .navigationBar)
+            .statusBarHidden(!showTags)
+            .onChange(of: current) { _, _ in zoomed = false }
+            .task(id: slideshow) {
+                // Slideshow: next photo every 3 seconds, stops at the end or when anything is touched.
+                guard slideshow else { return }
+                withAnimation { showTags = false }
+                while slideshow, !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3))
+                    guard slideshow, !Task.isCancelled else { break }
+                    if current + 1 < items.count { withAnimation { current += 1 } } else { slideshow = false }
+                }
+            }
+            .onChange(of: showTags) { _, shown in if shown { slideshow = false } }
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .navigationTitle(items.isEmpty ? "" : "\(current + 1) / \(items.count)")
@@ -669,6 +703,9 @@ struct MediaViewer: View {
                     Menu {
                         Button { Task { await save() } } label: { Label("Gem i Fotos", systemImage: "square.and.arrow.down") }
                         Button { Task { await share() } } label: { Label("Del …", systemImage: "square.and.arrow.up") }
+                        if items.count > 1 {
+                            Button { slideshow = true } label: { Label("Diasshow", systemImage: "play.rectangle") }
+                        }
                     } label: {
                         if busy { ProgressView() } else { Image(systemName: "square.and.arrow.down") }
                     } primaryAction: {
@@ -692,6 +729,34 @@ struct MediaViewer: View {
             .alert("Noget gik galt", isPresented: Binding(get: { tagError != nil }, set: { if !$0 { tagError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(tagError ?? "") }
+        }
+    }
+
+    /// Small thumbnails of all photos: tap one to jump there, like the strip in Photos.
+    private var filmstrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 2) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, m in
+                        CachedImage(key: "t\(m.id)", url: m.thumbURL, maxPixel: 120, contentMode: .fill, fallbacks: m.thumbFallbacks) {
+                            Color.white.opacity(0.1)
+                        }
+                        .frame(width: i == current ? 44 : 30, height: 44)
+                        .clipped()
+                        .overlay { if i == current { RoundedRectangle(cornerRadius: 2).stroke(.white, lineWidth: 2) } }
+                        .id(i)
+                        .onTapGesture { withAnimation { current = i } }
+                        .accessibilityLabel(Text("Billede \(i + 1) af \(items.count)"))
+                        .accessibilityAddTraits(i == current ? [.isButton, .isSelected] : .isButton)
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            .frame(height: 48)
+            .padding(.bottom, 6)
+            .background(Color.black.opacity(0.75).ignoresSafeArea())
+            .onAppear { proxy.scrollTo(current, anchor: .center) }
+            .onChange(of: current) { _, c in withAnimation { proxy.scrollTo(c, anchor: .center) } }
         }
     }
 
