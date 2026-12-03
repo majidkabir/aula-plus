@@ -26,6 +26,7 @@ struct ZoomableView<Content: View>: UIViewRepresentable {
 
         let host = context.coordinator.host
         host.view.backgroundColor = .clear
+        host.safeAreaRegions = []   // the photo fills the page; no safe-area padding inside the zoom
         host.view.translatesAutoresizingMaskIntoConstraints = true
         scroll.addSubview(host.view)
         scroll.zoomed = host.view
@@ -48,6 +49,7 @@ struct ZoomableView<Content: View>: UIViewRepresentable {
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate {
         var parent: ZoomableView
         let host: UIHostingController<AnyView>
