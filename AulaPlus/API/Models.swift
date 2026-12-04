@@ -123,6 +123,8 @@ struct ThreadSummary: Codable, Identifiable, Hashable {
     /// Aula's per-user subscription to the thread (needed to mute it).
     var subscriptionId: Int? = nil
     var folderId: Int? = nil
+    /// Id of the newest entry Aula has in the thread (what its unread flag compares with).
+    var latestMessageId: String? = nil
 }
 
 /// A message folder on Aula ("Slettet post" or one the user made). The inbox has no folder.
@@ -168,6 +170,8 @@ struct ThreadPage: Codable {
     let isOwnMailbox: Bool
     /// Newest real message (incl. deleted ones and auto-replies) — what aula.dk moves the read marker to.
     var readMarkerId: String? = nil
+    /// Newest entry of any kind (also "recipient added" lines).
+    var newestAnyId: String? = nil
 }
 
 struct Event: Codable, Identifiable, Hashable {
@@ -394,6 +398,7 @@ struct ThreadsDTO: Decodable {
 
 struct ThreadDTO: Decodable {
     struct Latest: Decodable {
+        let id: FlexString?
         let sendDateTime: String?
         let sender: PersonDTO?
         let text: HTMLField?
@@ -430,7 +435,8 @@ struct ThreadDTO: Decodable {
             isMarked: marked ?? false,
             isMuted: muted ?? false,
             subscriptionId: subscriptionId?.value,
-            folderId: folderId?.value)
+            folderId: folderId?.value,
+            latestMessageId: latestMessage?.id?.value)
     }
 }
 
@@ -466,8 +472,9 @@ struct ThreadMessagesDTO: Decodable {
                           messages: msgs,
                           moreExist: moreMessagesExist ?? false,
                           lastReadMessageId: lastReadMessageId?.value,
-                          isOwnMailbox: mailBoxOwner?.mailBoxOwnerType == "institutionProfile",
-                          readMarkerId: real.first?.id?.value)
+                          isOwnMailbox: (mailBoxOwner?.mailBoxOwnerType ?? "institutionProfile").lowercased() == "institutionprofile",
+                          readMarkerId: real.first?.id?.value,
+                          newestAnyId: messages?.items.first?.id?.value)
     }
 }
 

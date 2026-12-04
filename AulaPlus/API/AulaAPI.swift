@@ -188,6 +188,22 @@ actor AulaAPI {
         let _: Ignored = try await call("messaging.setLastReadMessage", body: body)
     }
 
+    /// Marks a thread read and checks that Aula agrees: tries the thread's newest entry, the newest
+    /// message, then the newest entry of the page, until Aula's thread list says read.
+    func markThreadRead(_ thread: ThreadSummary, page: ThreadPage) async -> Bool {
+        var ids: [String] = []
+        for id in [thread.latestMessageId, page.readMarkerId, page.newestAnyId] {
+            if let id, !ids.contains(id) { ids.append(id) }
+        }
+        for id in ids {
+            do { try await markRead(threadId: thread.id, messageId: id) } catch { continue }
+            guard let list = try? await threads(page: 0, folderId: thread.folderId).threads,
+                  let now = list.first(where: { $0.id == thread.id }) else { return true }
+            if now.isRead { return true }
+        }
+        return false
+    }
+
     func events(institutionProfileIds: [Int], from: Date, to: Date) async throws -> [Event] {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
