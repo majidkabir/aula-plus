@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Komme/Gå for one child: status, sick report, ferie/fri and the week's pickup plan.
+/// Komme/Gå for one child: status, sick report, ferie/fri and the fixed weekly pickup plan.
 struct ChildPresenceView: View {
     let child: Child
     @Environment(DataStore.self) private var data
     @Environment(AppModel.self) private var app
 
-    @State private var weekDate = Date.now
     @State private var plans: Loadable<[DayPlan]>?
     @State private var permissions: PresencePermissions?
     @State private var editing: DayPlan?
@@ -61,31 +60,29 @@ struct ChildPresenceView: View {
             }
 
             Section {
-                WeekSwitcher(date: $weekDate)
-                if let plans = plans?.value, !plans.isEmpty {
-                    WeekPlanChart(plans: plans, days: Array(Week.days(of: Week.start(of: weekDate)).prefix(5)),
+                let week = WeekdayPlan.week(plans?.value ?? [], childId: child.id)
+                if week.contains(where: { $0.plan != nil }) {
+                    WeekPlanChart(plans: week.compactMap(\.plan), days: week.map(\.next),
                                   color: Palette.color(for: child.id, in: app.children))
                         .padding(.vertical, 6)
                 }
-                ForEach(Week.days(of: Week.start(of: weekDate)).prefix(5), id: \.self) { day in
-                    let plan = plans?.value?.first { Calendar.week.isDate($0.date, inSameDayAs: day) }
+                ForEach(week) { w in
                     Button {
-                        editing = plan ?? DayPlan(templateId: nil, childId: child.id, date: day, entry: nil, exit: nil,
-                                                  kind: .pickedUpBy, exitWith: nil, comment: nil,
-                                                  isOnVacation: false, repeats: false)
+                        editing = w.plan ?? DayPlan(templateId: nil, childId: child.id, date: w.next, entry: nil, exit: nil,
+                                                    kind: .pickedUpBy, exitWith: nil, comment: nil,
+                                                    isOnVacation: false, repeats: false)
                     } label: {
-                        DayPlanRow(day: day, plan: plan)
+                        WeekdayPlanRow(item: w)
                     }
                     .buttonStyle(.plain)
-                    .disabled(permissions?.canEditPickup == false || day < Calendar.week.startOfDay(for: .now))
-                    .opacity(day < Calendar.week.startOfDay(for: .now) ? 0.55 : 1)
+                    .disabled(permissions?.canEditPickup == false)
                 }
             } header: {
-                Text("Afleveres og hentes")
+                Text("Afleveres og hentes – hver uge")
             } footer: {
-                if permissions?.canEditPickup == false {
-                    Text("Institutionen tillader ikke at forældre ændrer tider her.")
-                }
+                Text(permissions?.canEditPickup == false
+                     ? "Institutionen tillader ikke at forældre ændrer tider her."
+                     : "Tiderne gælder den ugedag i alle uger.")
             }
             PickupPeopleSection(child: child)
             OpeningHoursSection(institutionCodes: [child.institutionCode].compactMap { $0 })
@@ -95,7 +92,7 @@ struct ChildPresenceView: View {
         .navigationTitle(child.firstName)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
-        .task(id: Week.key(weekDate)) { await reload() }
+        .task(id: Week.dayKey(.now)) { await reload() }
         .task { permissions = try? await AulaAPI.shared.presencePermissions(childIds: [child.id]).first }
         .confirmationDialog(isSick ? String(localized: "Fjern sygemelding for \(child.firstName)?") : String(localized: "Meld \(child.firstName) syg i dag?"),
                             isPresented: $confirmSick, titleVisibility: .visible) {
@@ -123,11 +120,12 @@ struct ChildPresenceView: View {
         }
     }
 
+    /// This week and next, so every weekday has an upcoming date.
     private func loadable() -> Loadable<[DayPlan]> {
-        let start = Week.start(of: weekDate)
+        let start = Week.start(of: .now)
         let id = child.id
-        return Loadable(key: "plans-\(id)-\(Week.key(start))") {
-            let end = Calendar.week.date(byAdding: .day, value: 6, to: start)!
+        return Loadable(key: "plans-\(id)-fixed-\(Week.dayKey(.now))") {
+            let end = Calendar.week.date(byAdding: .day, value: 13, to: start)!
             return try await AulaAPI.shared.dayPlans(childIds: [id], from: start, to: end)
         }
     }
@@ -136,10 +134,6 @@ struct ChildPresenceView: View {
         let l = loadable()
         plans = l
         await l.refresh()
-    }
-
-    private func shift(_ days: Int) {
-        weekDate = Calendar.week.date(byAdding: .day, value: days, to: weekDate) ?? weekDate
     }
 
     private func toggleSick() async {
@@ -155,30 +149,63 @@ struct ChildPresenceView: View {
     }
 }
 
-struct DayPlanRow: View {
-    let day: Date
+/// One weekday of the fixed week: its times (from Aula's weekly template) and the next date they apply.
+struct WeekdayPlan: Identifiable {
+    let next: Date
     let plan: DayPlan?
+    /// A one-off day coming up that differs from the weekly times (e.g. ferie/fri).
+    let exception: DayPlan?
+    var id: Date { next }
+
+    /// Monday–Friday, each with its next date from today (today included).
+    static func week(_ plans: [DayPlan], childId: Int, today: Date = .now) -> [WeekdayPlan] {
+        let cal = Calendar.week
+        let todayStart = cal.startOfDay(for: today)
+        return Week.days(of: Week.start(of: today)).prefix(5).map { thisWeek in
+            let next = thisWeek < todayStart ? cal.date(byAdding: .day, value: 7, to: thisWeek)! : thisWeek
+            let wd = cal.component(.weekday, from: thisWeek)
+            let same = plans.filter { $0.childId == childId && cal.component(.weekday, from: $0.date) == wd }
+            let weekly = same.first { $0.repeats && !$0.isOnVacation && cal.isDate($0.date, inSameDayAs: next) }
+                ?? same.last { $0.repeats && !$0.isOnVacation }
+            let base = weekly ?? same.first { !$0.isOnVacation && cal.isDate($0.date, inSameDayAs: next) }
+                ?? same.last { !$0.isOnVacation }
+            let plan = base.map {
+                DayPlan(templateId: $0.templateId, childId: $0.childId, date: next, entry: $0.entry, exit: $0.exit,
+                        kind: $0.kind, exitWith: $0.exitWith, comment: $0.comment, isOnVacation: false, repeats: $0.repeats)
+            }
+            let exception = same.first { p in
+                p.date >= todayStart && (p.isOnVacation || (!p.repeats && weekly != nil
+                    && (p.entry != weekly?.entry || p.exit != weekly?.exit)))
+            }
+            return WeekdayPlan(next: next, plan: plan, exception: exception)
+        }
+    }
+}
+
+struct WeekdayPlanRow: View {
+    let item: WeekdayPlan
 
     var body: some View {
         HStack {
+            Text(item.next.formatted(.dateTime.weekday(.wide)).capitalized)
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 90, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(day.formatted(.dateTime.weekday(.wide)).capitalized).font(.subheadline.weight(.semibold))
-                Text(day.formatted(.dateTime.day().month(.abbreviated))).font(.caption).foregroundStyle(.secondary)
-            }
-            .frame(width: 90, alignment: .leading)
-            if let p = plan {
-                if p.isOnVacation {
-                    Label("Ferie/fri", systemImage: "sun.max.fill").foregroundStyle(.orange)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(p.entry ?? "–") – \(p.exit ?? "–")").font(.subheadline.monospacedDigit())
-                        if let who = p.exitWith ?? p.kind?.label {
-                            Text(who).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
+                if let p = item.plan {
+                    Text("\(p.entry ?? "–") – \(p.exit ?? "–")").font(.subheadline.monospacedDigit())
+                    if let who = p.exitWith ?? p.kind?.label {
+                        Text(who).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
+                } else {
+                    Text("Ingen tider").foregroundStyle(.secondary)
                 }
-            } else {
-                Text("Ingen tider").foregroundStyle(.secondary)
+                if let e = item.exception {
+                    let day = e.date.formatted(.dateTime.day().month(.abbreviated))
+                    Label(e.isOnVacation ? String(localized: "Ferie/fri \(day)")
+                                         : String(localized: "Kun \(day): \(e.entry ?? "–")–\(e.exit ?? "–")"),
+                          systemImage: e.isOnVacation ? "sun.max.fill" : "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
             }
             Spacer()
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -198,13 +225,12 @@ struct DayPlanEditor: View {
     @State private var names: [String] = []
     @State private var saving = false
     @State private var error: String?
-    @State private var weekly = false
     @State private var confirmStop = false
 
     var body: some View {
         NavigationStack {
             ThemedForm {
-                Section(plan.date.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized) {
+                Section(String(localized: "Hver \(weekdayName)")) {
                     DatePicker("Afleveres", selection: $entry, displayedComponents: .hourAndMinute)
                     DatePicker("Hentes", selection: $exit, displayedComponents: .hourAndMinute)
                     Picker("Hvordan", selection: Binding(get: { plan.kind ?? .pickedUpBy }, set: { plan.kind = $0 })) {
@@ -225,18 +251,15 @@ struct DayPlanEditor: View {
                     TextField("Valgfri", text: Binding(get: { plan.comment ?? "" }, set: { plan.comment = $0 }), axis: .vertical)
                 }
                 Section {
-                    Toggle(plan.repeats ? "Ret den faste ugeplan" : "Gentag hver uge", isOn: $weekly)
                     if plan.repeats, plan.templateId != nil {
-                        Button("Stop den faste plan fra denne dag", role: .destructive) { confirmStop = true }
+                        Button("Fjern tiderne for \(weekdayName)", role: .destructive) { confirmStop = true }
                     }
                 } footer: {
-                    Text(plan.repeats
-                         ? (weekly ? "Ændringen gælder denne dag og alle de kommende uger." : "Dagen følger en fast ugeplan. Ændringen gælder kun denne dag.")
-                         : (weekly ? "Samme tider hver \(plan.date.formatted(.dateTime.weekday(.wide))) fra nu af." : "Gælder kun denne dag."))
+                    Text("Gælder hver \(weekdayName) fra \(plan.date.formatted(.dateTime.day().month(.wide))).")
                 }
-                .confirmationDialog("Stop den faste plan?", isPresented: $confirmStop, titleVisibility: .visible) {
-                    Button("Stop fra denne dag", role: .destructive) { Task { await stopRepeating() } }
-                } message: { Text("Tidligere uger beholder deres tider.") }
+                .confirmationDialog("Fjern tiderne for \(weekdayName)?", isPresented: $confirmStop, titleVisibility: .visible) {
+                    Button("Fjern", role: .destructive) { Task { await stopRepeating() } }
+                } message: { Text("Fra \(plan.date.formatted(.dateTime.day().month(.wide))). Tidligere uger beholder deres tider.") }
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
                 }
@@ -257,6 +280,8 @@ struct DayPlanEditor: View {
         }
     }
 
+    private var weekdayName: String { plan.date.formatted(.dateTime.weekday(.wide)) }
+
     private func save() async {
         if (plan.kind ?? .pickedUpBy).needsName, (plan.exitWith ?? "").isEmpty {
             error = String(localized: "Vælg hvem der henter.")
@@ -268,7 +293,7 @@ struct DayPlanEditor: View {
         plan.entry = Self.hhmm(entry)
         plan.exit = Self.hhmm(exit)
         do {
-            try await AulaAPI.shared.savePlan(plan, weekly: weekly)
+            try await AulaAPI.shared.savePlan(plan)
             done(true)
         } catch {
             self.error = String(localized: "Ikke gemt: \(error.localizedDescription)")

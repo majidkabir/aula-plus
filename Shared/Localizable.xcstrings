@@ -6170,6 +6170,96 @@
           }
         }
       }
+    },
+    "Hver %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every %@"
+          }
+        }
+      }
+    },
+    "Fjern tiderne for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove times for %@"
+          }
+        }
+      }
+    },
+    "Fjern tiderne for %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove times for %@?"
+          }
+        }
+      }
+    },
+    "Gælder hver %@ fra %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies every %1$@ from %2$@."
+          }
+        }
+      }
+    },
+    "Fra %@. Tidligere uger beholder deres tider.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@. Earlier weeks keep their times."
+          }
+        }
+      }
+    },
+    "Ferie/fri %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holiday/day off %@"
+          }
+        }
+      }
+    },
+    "Kun %@: %@–%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %1$@: %2$@–%3$@"
+          }
+        }
+      }
+    },
+    "Afleveres og hentes – hver uge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop-off and pick-up – every week"
+          }
+        }
+      }
+    },
+    "Tiderne gælder den ugedag i alle uger.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The times apply to that weekday in every week."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

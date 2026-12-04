@@ -127,8 +127,9 @@ extension AulaAPI {
         return out.sorted { $0.date < $1.date }
     }
 
-    /// Creates or updates the planned times for one day, or every week from that day (`weekly`).
-    func savePlan(_ plan: DayPlan, weekly: Bool = false) async throws {
+    /// Sets the times for this weekday, every week from `plan.date` on. Aula keeps drop-off and
+    /// pick-up per weekday (a fixed week), not per date.
+    func savePlan(_ plan: DayPlan) async throws {
         let entry = plan.entry ?? "08:00"
         let exit = plan.exit ?? "16:00"
         let kind = plan.kind ?? .pickedUpBy
@@ -145,15 +146,18 @@ extension AulaAPI {
         }
         let comps = Calendar.week.dateComponents([.year, .month], from: plan.date)
         let endYear = (comps.month ?? 1) > 6 ? (comps.year ?? 2026) + 1 : (comps.year ?? 2026)
+        // Monday = 1 … Sunday = 7.
+        let weekday = (Calendar.week.component(.weekday, from: plan.date) + 5) % 7 + 1
         var body: [String: Any] = [
             "institutionProfileId": plan.childId,
+            "dayOfWeek": weekday,
             "byDate": Self.dayFormatter.string(from: plan.date),
             "presenceActivity": activity,
             "comment": plan.comment ?? "",
-            "repeatPattern": weekly ? "weekly" : "never",
+            "repeatPattern": "weekly",
             "expiresAt": "\(endYear)-06-30T00:00:00+00:00",
         ]
-        if let id = plan.templateId, !plan.repeats || weekly { body["id"] = id }
+        if let id = plan.templateId, plan.repeats { body["id"] = id }
         let _: Ignored = try await call("presence.updatePresenceTemplate", body: body)
     }
 
