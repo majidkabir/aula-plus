@@ -213,14 +213,13 @@ struct ThreadView: View {
     }
 
     private func markReadIfNeeded() async {
-        guard !thread.isRead, let p = page.value, p.isOwnMailbox,
-              let newest = p.readMarkerId ?? p.messages.first?.id else { return }
-        do {
-            try await AulaAPI.shared.markRead(threadId: thread.id, messageId: newest)
-            data.markRead(threadId: thread.id)
-        } catch {
-            // Not fatal: the thread just stays unread in Aula.
+        guard !thread.isRead, let p = page.value, p.isOwnMailbox, !Demo.isOn else {
+            if Demo.isOn { data.markRead(threadId: thread.id) }
+            return
         }
+        // Read here either way; Aula's own flag is checked and retried inside.
+        data.markRead(threadId: thread.id)
+        _ = await AulaAPI.shared.markThreadRead(thread, page: p)
     }
 }
 
