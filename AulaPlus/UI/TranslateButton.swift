@@ -6,6 +6,50 @@ import Translation
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
+#if canImport(MLKitTranslate)
+import MLKitTranslate
+#endif
+
+/// Danish → Persian with Google's ML Kit on the phone (the language pack, ~30 MB, is downloaded once;
+/// the text itself never leaves the phone).
+@MainActor
+enum PersianTranslator {
+    #if canImport(MLKitTranslate)
+    private static var translator: Translator?
+    #endif
+    private static var cache: [String: String] = [:]
+
+    static func translate(_ text: String) async throws -> String {
+        if let hit = cache[text] { return hit }
+        #if canImport(MLKitTranslate)
+        let t = translator ?? Translator.translator(options: TranslatorOptions(sourceLanguage: .danish, targetLanguage: .persian))
+        translator = t
+        let conditions = ModelDownloadConditions(allowsCellularAccess: true, allowsBackgroundDownloading: true)
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            t.downloadModelIfNeeded(with: conditions) { @Sendable error in
+                if let error { c.resume(throwing: error) } else { c.resume() }
+            }
+        }
+        var out: [String] = []
+        // Paragraph by paragraph keeps the layout.
+        for p in text.components(separatedBy: "\n") {
+            if p.trimmingCharacters(in: .whitespaces).isEmpty { out.append(p); continue }
+            let line: String = try await withCheckedThrowingContinuation { c in
+                t.translate(p) { @Sendable result, error in
+                    if let result { c.resume(returning: result) }
+                    else { c.resume(throwing: error ?? CocoaError(.featureUnsupported)) }
+                }
+            }
+            out.append(line)
+        }
+        let joined = out.joined(separator: "\n")
+        cache[text] = joined
+        return joined
+        #else
+        throw CocoaError(.featureUnsupported)
+        #endif
+    }
+}
 
 /// The language the "Oversæt" button translates into (Settings → "Oversæt til").
 enum TranslateTarget: String, CaseIterable, Identifiable {
@@ -26,8 +70,8 @@ enum TranslateTarget: String, CaseIterable, Identifiable {
 }
 
 /// Small "Oversæt" button under Danish text. Shows the translation inline; tap again for the original.
-/// English: Apple's Translate (iOS 18+), else Apple Intelligence. Persian: Apple Intelligence
-/// (Apple's Translate has no Persian). Everything runs on the phone.
+/// English: Apple's Translate (iOS 18+), else Apple Intelligence. Persian: Google's ML Kit
+/// (Apple's Translate has no Persian), else Apple Intelligence. The text never leaves the phone.
 struct TranslateButton: View {
     let html: String
     @AppStorage(TranslateTarget.key) private var stored = ""
@@ -77,7 +121,17 @@ struct TranslateButton: View {
         failed = nil
         busy = true
         let target = target
-        guard target == .en else { Task { await viaModel(text, target) }; return }
+        guard target == .en else {
+            Task {
+                // Google's on-device translator first; Apple Intelligence if that fails.
+                if let r = try? await PersianTranslator.translate(text) {
+                    results[.fa] = r; showing = true; busy = false
+                } else {
+                    await viaModel(text, .fa)
+                }
+            }
+            return
+        }
         if #available(iOS 18.0, *) {
             Task {
                 let status = await LanguageAvailability().status(from: Locale.Language(identifier: "da"),
