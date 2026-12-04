@@ -6260,6 +6260,76 @@
           }
         }
       }
+    },
+    "Kun én dag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only one day"
+          }
+        }
+      }
+    },
+    "Ret en enkelt dag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change a single day"
+          }
+        }
+      }
+    },
+    "Ændrer kun den valgte dato. Den faste uge er uændret.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes only the chosen date. The fixed week stays the same."
+          }
+        }
+      }
+    },
+    "Vælg dag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose day"
+          }
+        }
+      }
+    },
+    "Dato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        }
+      }
+    },
+    "Fortsæt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        }
+      }
+    },
+    "Gælder kun %@. Den faste uge er uændret.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies only on %@. The fixed week stays the same."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

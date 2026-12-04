@@ -127,9 +127,9 @@ extension AulaAPI {
         return out.sorted { $0.date < $1.date }
     }
 
-    /// Sets the times for this weekday, every week from `plan.date` on. Aula keeps drop-off and
-    /// pick-up per weekday (a fixed week), not per date.
-    func savePlan(_ plan: DayPlan) async throws {
+    /// Sets the times for this weekday every week from `plan.date` on ("Gentag ugentligt"),
+    /// or, with `onlyThisDay`, for that one date (repeatPattern "never"; the fixed week is unchanged).
+    func savePlan(_ plan: DayPlan, onlyThisDay: Bool = false) async throws {
         let entry = plan.entry ?? "08:00"
         let exit = plan.exit ?? "16:00"
         let kind = plan.kind ?? .pickedUpBy
@@ -154,10 +154,11 @@ extension AulaAPI {
             "byDate": Self.dayFormatter.string(from: plan.date),
             "presenceActivity": activity,
             "comment": plan.comment ?? "",
-            "repeatPattern": "weekly",
-            "expiresAt": "\(endYear)-06-30T00:00:00+00:00",
+            "repeatPattern": onlyThisDay ? "never" : "weekly",
         ]
-        if let id = plan.templateId, plan.repeats { body["id"] = id }
+        if !onlyThisDay { body["expiresAt"] = "\(endYear)-06-30T00:00:00+00:00" }
+        // Update the same kind of template; a one-day change never touches the weekly one.
+        if let id = plan.templateId, plan.repeats != onlyThisDay { body["id"] = id }
         let _: Ignored = try await call("presence.updatePresenceTemplate", body: body)
     }
 
