@@ -6130,6 +6130,46 @@
           }
         }
       }
+    },
+    "%@ er tagget i Aula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is tagged in Aula"
+          }
+        }
+      }
+    },
+    "Gemt: %@ er på billedet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved: %@ is in the photo"
+          }
+        }
+      }
+    },
+    "Gemt på telefonen, men Aula afviste tagget: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on the phone, but Aula refused the tag: %@"
+          }
+        }
+      }
+    },
+    "%@, genkendt på telefonen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, recognised on the phone"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
