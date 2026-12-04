@@ -212,6 +212,20 @@ final class DataStore {
     /// Posts opened in this app; they leave "Ulæste" at once, even before Aula catches up.
     private(set) var readPostIds: Set<Int> = Set((UserDefaults.standard.array(forKey: "readPostIds") as? [Int]) ?? [])
 
+    /// Marks every post in `posts` as read (the "Ulæste" tab's "Marker alle som læst").
+    func markRead(_ posts: [Post]) async {
+        let ids = Set(posts.map(\.id))
+        readPostIds.formUnion(ids)
+        UserDefaults.standard.set(Array(readPostIds.sorted(by: >).prefix(3000)), forKey: "readPostIds")
+        guard !Demo.isOn else { return }
+        let list = (notifications.value ?? []).filter { $0.postId.map(ids.contains) ?? false }
+        guard !list.isEmpty else { return }
+        let owners = (try? await AulaAPI.shared.bootstrap())?.guardianProfileIds ?? []
+        if (try? await AulaAPI.shared.deleteNotifications(list, fallbackOwners: owners)) != nil {
+            notifications.mutate { $0.removeAll { $0.postId.map(ids.contains) ?? false } }
+        }
+    }
+
     /// Marks a post as read: here, and on Aula (opens it there like aula.dk, and clears its notifications).
     func markRead(_ post: Post) async {
         if readPostIds.insert(post.id).inserted {

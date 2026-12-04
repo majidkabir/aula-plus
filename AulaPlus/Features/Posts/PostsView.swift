@@ -24,6 +24,18 @@ struct PostsList: View {
             LazyVStack(spacing: 12) {
                 filterBar.padding(.horizontal, -16)
                 StaleBanner(error: source.error, savedAt: source.savedAt)
+                if filter == .unread, !posts.isEmpty {
+                    Button {
+                        let all = posts
+                        Task { await data.markRead(all) }
+                    } label: {
+                        Label("Marker alle som læst", systemImage: "checkmark.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(Color.brand)
+                }
                 ForEach(posts) { post in
                     NavigationLink(value: post) { PostCard(post: post, compact: true) }
                         .buttonStyle(.plain)
@@ -146,7 +158,6 @@ struct PostDetailView: View {
                 Text(post.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 SummaryBox(key: "p\(post.id)", text: HTML.plainText(post.html))
                 SourceTasksBanner(source: .post(post.id))
-                    .task { await data.markRead(post) }
                 HStack(spacing: 10) {
                     InitialsAvatar(name: post.author, color: .purple, size: 32)
                     VStack(alignment: .leading, spacing: 0) {
@@ -210,6 +221,8 @@ struct PostDetailView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(saveError ?? "") }
         .task { comments = (try? await AulaAPI.shared.comments(postId: post.id)) ?? [] }
+        // On the screen itself: a modifier on the (often empty) tasks banner never ran.
+        .task(id: post.id) { await data.markRead(post) }
     }
 
     private func toggleSaved(_ on: Bool) async {
