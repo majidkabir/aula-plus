@@ -57,8 +57,8 @@ final class RequestGateTests: XCTestCase {
     }
 
     func testSplitKeepsDatesAndTimes() {
-        let s = KeywordReader.sentences("Hej alle. Husk tilmelding senest d. 20. november kl. 12. Tak!")
-        XCTAssertEqual(s, ["Hej alle.", "Husk tilmelding senest d. 20. november kl. 12.", "Tak!"])
+        let s = KeywordReader.sentences("Hej alle. Husk tilmelding senest d. 20. november kl. 12 i hallen. Tak!")
+        XCTAssertEqual(s, ["Hej alle.", "Husk tilmelding senest d. 20. november kl. 12 i hallen.", "Tak!"])
     }
 
     func testQuoteMustBeInTheMessage() {
