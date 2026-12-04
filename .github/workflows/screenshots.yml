@@ -61,6 +61,14 @@ jobs:
             sleep 5
             xcrun simctl io "$UDID" screenshot "shots/theme-$2-$3.png"
           done
+          # Persian: right-to-left layout.
+          xcrun simctl ui "$UDID" appearance light
+          for screen in today messages thread post calendar presence settings tasks; do
+            xcrun simctl terminate "$UDID" com.majidkabir.aulaplus 2>/dev/null || true
+            xcrun simctl launch "$UDID" com.majidkabir.aulaplus -demo YES -screen $screen -AppleLanguages "(fa)" -AppleLocale fa_DK
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "shots/fa-$screen.png"
+          done
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl ui "$UDID" content_size accessibility-large
           for screen in today calendar; do
