@@ -61,8 +61,8 @@ final class ParentTaskFinder {
     /// False while `shared` is being created: the widget writer reads `shared`, so calling it from init
     /// would re-enter the static initializer and crash.
     @ObservationIgnored private var ready = false
-    /// Bumped when the AI prompt changes, so everything is read again once.
-    private static let aiVersion = 1
+    /// Bumped when the reading rules or the AI prompt change: old tasks go and everything is read again.
+    private static let aiVersion = 2
 
     private init() {
         loadStore()
@@ -72,9 +72,11 @@ final class ParentTaskFinder {
     private func loadStore() {
         store = Store(aiVersion: Self.aiVersion)
         if let data = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Store.self, from: data) { store = s }
-        if Self.usesAI && store.aiVersion != Self.aiVersion {
+        if store.aiVersion != Self.aiVersion {
             store.read = [:]
+            store.tasks.removeAll { !store.done.contains($0.id) }
             store.aiVersion = Self.aiVersion
+            save()
         }
         // Builds 42–44 saved tasks found in the demo's sample messages (short ids) into the real list.
         if !Demo.isOn {
@@ -170,7 +172,7 @@ final class ParentTaskFinder {
                 let (source, title, text, date) = item
                 let found = await Self.extract(text: text, sentAt: date ?? .now)
                 if Task.isCancelled { return }
-                let made = found.prefix(4).map { f in
+                let made = found.prefix(3).map { f in
                     ParentTask(id: "\(source.key)-\(Self.stableHash(f.title.lowercased()))", title: f.title, due: f.due, source: source,
                                sourceTitle: title, sourceDate: date, byAI: f.byAI)
                 }
@@ -222,13 +224,15 @@ struct FoundTask: Sendable { let title: String; let due: Date?; let byAI: Bool }
 @available(iOS 26.0, *)
 @Generable
 struct ExtractedTasks {
-    @Guide(description: "Things the parent must do. Empty when the text is only information.")
+    @Guide(description: "Things the parent is explicitly asked to do. Usually empty: most messages are only information.")
     var tasks: [ExtractedTask]
 }
 
 @available(iOS 26.0, *)
 @Generable
 struct ExtractedTask {
+    @Guide(description: "The exact sentence from the message, copied word for word, that asks the parent to do it.")
+    var quote: String
     @Guide(description: "A short Danish instruction to the parent, at most 8 words, e.g. 'Medbring gummistøvler' or 'Tilmeld Sofie til juletræsfest'.")
     var title: String
     @Guide(description: "The deadline or the day it concerns as yyyy-MM-dd, or an empty string when no day is given.")
@@ -245,10 +249,12 @@ enum AIReader {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd EEEE"
         let instructions = """
-            You read messages from a Danish daycare or school to parents. List only concrete things the parent \
-            has to do or remember: bring or pack something, reply, sign up, pay, fill in or sign a form, \
-            pick up or drop off at a special time, or a day the place is closed. Ignore greetings, news and \
-            descriptions of what the children did. Write each task in Danish. Never invent tasks.
+            You read messages from a Danish daycare or school to parents. Most messages are only information: \
+            then return no tasks. Add a task only when a sentence explicitly asks the parents to do something: \
+            bring or pack something, reply, sign up or cancel, pay, fill in or sign a form, or pick up at a \
+            special time. Not tasks: news, what the children did, plans the staff will do, invitations without \
+            a reply, questions, greetings. For each task copy the sentence word for word as the quote. \
+            Write the title in Danish. Never invent tasks, items or dates.
             """
         let prompt = "The message was sent \(f.string(from: sentAt)).\n\n" + String(text.prefix(AIModel.cloud ? 8000 : 2500))
         let answer = try await AIModel.run(instructions: instructions) { session in
@@ -257,24 +263,71 @@ enum AIReader {
         f.dateFormat = "yyyy-MM-dd"
         f.timeZone = AulaDate.copenhagen
         var seen = Set<String>()
+        let sentences = KeywordReader.sentences(text)
         return answer.content.tasks.compactMap { t in
-            let title = t.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty, seen.insert(title.lowercased()).inserted else { return nil }
-            return .init(title: title, due: f.date(from: t.date.trimmingCharacters(in: .whitespaces)), byAI: true)
+            // Keep a task only when its quote really is in the message and that sentence is a request
+            // to the parents; the day comes from the sentence itself, not from the model.
+            guard let sentence = KeywordReader.source(of: t.quote, in: sentences),
+                  KeywordReader.isRequest(sentence) else { return nil }
+            var title = t.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if title.isEmpty || title.count > 70 { title = KeywordReader.cleanTitle(sentence) }
+            guard seen.insert(sentence.lowercased()).inserted else { return nil }
+            return .init(title: title, due: KeywordReader.date(in: sentence.lowercased(), sentAt: sentAt), byAI: true)
         }
     }
 }
 #endif
 
-/// Danish keyword rules: sentences that ask the parent to do something, with the day they mention.
+/// Danish rules: sentences that ask the parents to do something, with the day they mention.
+/// Precision first: news, staff plans and what the children did are never tasks.
 enum KeywordReader {
-    private static let triggers: [String] = [
-        #"\bhusk"#, #"\bmedbring"#, #"\btag\b.{0,40}\bmed\b"#, #"\bskal have\b.{0,40}\bmed\b"#, #"\btilmeld"#,
-        #"\bsvar\b"#, #"\bsvar på\b"#, #"\bgiv (os )?besked"#, #"\bmeld (tilbage|fra|til)"#, #"\bsenest\b"#, #"\bfrist"#,
-        #"\bbetal"#, #"\bmobilepay"#, #"\bunderskriv"#, #"\baflever"#, #"\budfyld"#, #"\bkryds af"#,
-        #"\bafhent"#, #"\bhent(e|es)?\b.{0,30}\b(kl|klokken|senest|tidlig)"#, #"\blukket\b"#, #"\blukker\b"#,
-        #"\bskiftetøj"#, #"\bregntøj"#, #"\bmadpakke"#, #"\bnavn i\b"#, #"\bpak(ke)?\b"#, #"\bpåmind"#,
+    /// Sentence starts with an instruction: "Husk …", "Medbring …", "Tilmeld …".
+    private static let imperativeStart =
+        #"^(så )?(husk|medbring|tag|tilmeld|afmeld|svar|giv|meld|betal|underskriv|udfyld|aflever|send|kryds|pak|book|vælg)\b"#
+    /// A request anywhere in the sentence.
+    private static let requests: [String] = [
+        #"\b(i|du|forældre|alle forældre|jeres barn|jeres børn|børnene|dit barn)\s+(skal|bedes|må meget gerne|må gerne|bør|skal huske|kan med fordel)\s+(huske|medbringe|have|tilmelde|afmelde|svare|give|melde|betale|underskrive|udfylde|aflevere|sende|hente|pakke|tage)"#,
+        #"\b(skal|skal gerne|må gerne) have\b.{0,60}\bmed\b"#,
+        #"\b(i|du) (medbringer|tilmelder|husker|svarer|betaler|udfylder|underskriver|afleverer|giver besked|melder)\b"#,
+        #"\bbedes\b"#, #"\bvenligst\b"#,
+        #"\bvi (beder|vil bede|vil gerne bede) (jer|dig)\b"#,
+        #"\b(husk|medbring|tilmeld dig|tilmeld jer|underskriv|udfyld)\b"#,
+        #"\b(meld|giv) (os |jeres barn )?(til|fra|tilbage|besked)\b"#,
+        #"\b(tilmelding|svar|betaling|aflevering)\b.{0,30}\bsenest\b"#,
+        #"\bsenest\b.{0,30}\b(i dag|i morgen|mandag|tirsdag|onsdag|torsdag|fredag|\d{1,2}[./-]\d{1,2}|\d{1,2}\.?\s+(jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec))"#,
+        #"\b(vi|institutionen|børnehaven|vuggestuen|sfo'?en|klubben|skolen) (holder|har) lukket\b"#,
     ]
+    /// Things that look like a request but are not one.
+    private static let notRequests: [String] = [
+        #"^(vi|børnene|de|han|hun|jeres børn|alle børn)\s+(har|havde|var|fik|lavede|legede|så|hørte)\b"#,
+        #"\btak (for|til)\b"#, #"\bhvis i har spørgsmål\b"#, #"\bkan i huske\b"#,
+    ]
+
+    static func isRequest(_ sentence: String) -> Bool {
+        let lower = sentence.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard lower.count >= 8, !lower.hasSuffix("?") else { return false }
+        let strong = lower.range(of: #"\b(husk|medbring|tilmeld|afmeld|senest|bedes|underskriv|udfyld)"#, options: .regularExpression) != nil
+        if !strong, notRequests.contains(where: { lower.range(of: $0, options: .regularExpression) != nil }) { return false }
+        if lower.range(of: imperativeStart, options: .regularExpression) != nil { return true }
+        guard requests.contains(where: { lower.range(of: $0, options: .regularExpression) != nil }) else { return false }
+        // "Lukket" is only a task with a day.
+        if lower.contains("lukket"), !lower.contains("husk"), date(in: lower, sentAt: .now) == nil { return false }
+        return true
+    }
+
+    /// The sentence of the message that `quote` comes from (most of its words), or nil when the model made it up.
+    static func source(of quote: String, in sentences: [String]) -> String? {
+        let words = Set(quote.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 3 })
+        guard words.count >= 2 else { return nil }
+        var best: (String, Double)?
+        for s in sentences {
+            let have = Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+            let share = Double(words.filter(have.contains).count) / Double(words.count)
+            if share > (best?.1 ?? 0) { best = (s, share) }
+        }
+        return best.flatMap { $0.1 >= 0.8 ? $0.0 : nil }
+    }
+
     private static let weekdays = ["mandag": 2, "tirsdag": 3, "onsdag": 4, "torsdag": 5, "fredag": 6, "lørdag": 7, "søndag": 1]
     private static let months = ["jan": 1, "feb": 2, "mar": 3, "apr": 4, "maj": 5, "jun": 6, "jul": 7, "aug": 8,
                                  "sep": 9, "okt": 10, "nov": 11, "dec": 12]
@@ -282,28 +335,29 @@ enum KeywordReader {
     static func read(_ text: String, sentAt: Date) -> [FoundTask] {
         var out: [FoundTask] = []
         var seen = Set<String>()
-        for sentence in sentences(text) {
-            let lower = sentence.lowercased()
-            guard lower.count >= 8, !lower.hasSuffix("?"),
-                  triggers.contains(where: { lower.range(of: $0, options: .regularExpression) != nil }) else { continue }
+        for sentence in sentences(text) where isRequest(sentence) {
             let title = cleanTitle(sentence)
             guard seen.insert(title.lowercased()).inserted else { continue }
-            out.append(.init(title: title, due: date(in: lower, sentAt: sentAt), byAI: false))
+            out.append(.init(title: title, due: date(in: sentence.lowercased(), sentAt: sentAt), byAI: false))
             if out.count >= 3 { break }
         }
         return out
     }
 
-    private static func sentences(_ text: String) -> [String] {
-        text.replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: CharacterSet(charactersIn: ".!\n•"))
+    /// Splits on sentence ends, but not "kl. 8", "20. nov" or "d. 3/12".
+    static func sentences(_ text: String) -> [String] {
+        let marked = text.replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: #"(?<=[!?])\s+"#, with: "\u{1E}", options: .regularExpression)
+            .replacingOccurrences(of: #"(?<=[\p{L}\)])\.(?<!\b(kl|d|ca|bl|fx|evt|inkl|nr|tlf|pga|mht|osv)\.)\s+(?=[\p{Lu}0-9\"“])"#,
+                                  with: ".\u{1E}", options: .regularExpression)
+        return marked.components(separatedBy: CharacterSet(charactersIn: "\u{1E}\n•"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
     }
 
-    private static func cleanTitle(_ s: String) -> String {
-        var t = s
-        for prefix in ["vi vil gerne minde jer om at ", "vi minder om at ", "husk lige at ", "husk at ", "husk "] {
+    static func cleanTitle(_ s: String) -> String {
+        var t = s.trimmingCharacters(in: CharacterSet(charactersIn: " .!"))
+        for prefix in ["vi vil gerne minde jer om at ", "vi minder om at ", "så husk at ", "husk lige at ", "husk at ", "husk ", "så husk "] {
             if t.lowercased().hasPrefix(prefix) { t = String(t.dropFirst(prefix.count)); break }
         }
         t = t.prefix(1).uppercased() + t.dropFirst()
@@ -322,7 +376,8 @@ enum KeywordReader {
         if lower.contains("i morgen") { return cal.date(byAdding: .day, value: 1, to: base) }
         if lower.contains("i dag") { return base }
         // 20/11, 20.11, 20-11 (optionally with year)
-        if let m = lower.firstMatch(of: #/\b(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?\b/#),
+        let noTimes = lower.replacingOccurrences(of: #"\b(kl\.?|klokken)\s*\d{1,2}([.:]\d{2})?"#, with: " ", options: .regularExpression)
+        if let m = noTimes.firstMatch(of: #/\b(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?\b/#),
            let d = Int(m.1), let mo = Int(m.2), (1...31).contains(d), (1...12).contains(mo) {
             return make(d, mo, m.3.flatMap { Int($0) }, cal: cal, base: base)
         }

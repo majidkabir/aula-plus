@@ -35,3 +35,50 @@ final class KeywordReaderTests: XCTestCase {
         XCTAssertTrue(KeywordReader.read("I dag har vi bagt boller. Børnene hyggede sig i sandkassen.", sentAt: friday).isEmpty)
     }
 }
+
+/// Precision: only sentences that ask the parents to do something become tasks.
+final class RequestGateTests: XCTestCase {
+    func testRequests() {
+        for s in ["Husk gummistøvler på mandag", "Medbring madpakke fredag", "I skal huske at tilmelde jeres barn senest 20/11",
+                  "Børnene skal have regntøj med i morgen", "Tilmelding til julefrokost senest fredag",
+                  "Svar gerne på invitationen inden torsdag", "Vi beder jer udfylde skemaet", "Forældre bedes hente kl. 14 på fredag",
+                  "Vuggestuen holder lukket fredag 23/12", "Så husk navn i tøjet!", "Vi har brug for at I medbringer skiftetøj"] {
+            XCTAssertTrue(KeywordReader.isRequest(s), s)
+        }
+    }
+
+    func testNotRequests() {
+        for s in ["I dag har vi bagt boller", "Børnene havde en dejlig dag i skoven", "Vi skal på tur til zoo på fredag",
+                  "Tak for en dejlig uge", "Kan I huske at give besked?", "Hvis I har spørgsmål, så skriv endelig",
+                  "Vi holder lukket i weekenden som altid", "Vi har lavet pandekager og hygget", "Rigtig god weekend til jer alle",
+                  "Der er forældremøde i næste uge", "Børnene skal i skoven på tirsdag", "Vi har talt om farver og former"] {
+            XCTAssertFalse(KeywordReader.isRequest(s), s)
+        }
+    }
+
+    func testSplitKeepsDatesAndTimes() {
+        let s = KeywordReader.sentences("Hej alle. Husk tilmelding senest d. 20. november kl. 12 i hallen. Tak!")
+        XCTAssertEqual(s, ["Hej alle.", "Husk tilmelding senest d. 20. november kl. 12 i hallen.", "Tak!"])
+    }
+
+    func testQuoteMustBeInTheMessage() {
+        let sentences = KeywordReader.sentences("Vi har haft en god uge. Husk gummistøvler på mandag.")
+        XCTAssertEqual(KeywordReader.source(of: "Husk gummistøvler på mandag", in: sentences), "Husk gummistøvler på mandag.")
+        XCTAssertNil(KeywordReader.source(of: "Medbring madpakke til turen", in: sentences))
+    }
+
+    func testClockTimeIsNotADate() {
+        XCTAssertNil(KeywordReader.date(in: "hent kl. 10.11", sentAt: .now))
+    }
+
+    func testNewsletterGivesOnlyTheRealTask() {
+        let text = """
+            Kære forældre. Sikke en uge! Vi har været i skoven og lavet bål. Børnene var så seje.
+            Næste uge skal vi bage julesmåkager. Husk at tilmelde jer julefesten senest fredag.
+            God weekend!
+            """
+        let found = KeywordReader.read(text, sentAt: .now)
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?.title, "Tilmelde jer julefesten senest fredag")
+    }
+}
