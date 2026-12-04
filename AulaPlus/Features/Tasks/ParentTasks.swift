@@ -74,7 +74,9 @@ final class ParentTaskFinder {
         if let data = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Store.self, from: data) { store = s }
         if store.aiVersion != Self.aiVersion {
             store.read = [:]
-            store.tasks.removeAll { !store.done.contains($0.id) }
+            // Copy first: reading `store` inside `store.tasks.removeAll` is overlapping access (crashed build 50).
+            let done = store.done
+            store.tasks.removeAll { !done.contains($0.id) }
             store.aiVersion = Self.aiVersion
             save()
         }
