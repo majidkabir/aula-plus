@@ -43,9 +43,15 @@ jobs:
           for _ in range(40):
               q = {"filter[app]": APP, "sort": "-uploadedDate", "limit": 1}
               if want: q["filter[version]"] = want
-              b = call("GET", "/v1/builds", **q).json()["data"][0]
+              found = call("GET", "/v1/builds", **q).json().get("data", [])
+              if not found:
+                  # Apple lists a new upload only after a few minutes.
+                  print("waiting for build to appear"); b = None; time.sleep(30); continue
+              b = found[0]
               if b["attributes"]["processingState"] == "VALID": break
               print("waiting for processing:", b["attributes"]["processingState"]); time.sleep(30)
+          if b is None or b["attributes"]["processingState"] != "VALID":
+              raise SystemExit("build not ready after 20 minutes")
           bid, ver = b["id"], b["attributes"]["version"]
           print("build", ver)
           # 3. Export compliance (no non-exempt encryption: HTTPS only)
