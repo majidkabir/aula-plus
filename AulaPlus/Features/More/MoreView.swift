@@ -554,12 +554,12 @@ struct AlbumView: View {
                         ForEach(mine) { c in
                             ChildAvatar(child: c, size: 20)
                                 .overlay(alignment: .bottomTrailing) {
-                                    if faces.isFaceMatch(m, c.id) { FaceBadge() }
+                                    if faces.isFaceMatch(m, c.id) || faces.isConfirmed(m, c.id) { FaceBadge() }
                                 }
                         }
                     }
                     .padding(4)
-                } else if let childId = album.childId, faces.isFaceMatch(m, childId) {
+                } else if let childId = album.childId, faces.isFaceMatch(m, childId) || faces.isConfirmed(m, childId) {
                     FaceBadge(size: 18).padding(5)
                 }
             }
@@ -587,6 +587,8 @@ struct MediaViewer: View {
     @State private var zoomed = false
     @State private var dragDown: CGFloat = 0
     @State private var slideshow = false
+    /// Bumped after a face answer, so the question and badges redraw (FaceIndex isn't observed here).
+    @State private var faceAnswers = 0
     @State private var tagging = false
     @State private var tagError: String?
 
@@ -767,8 +769,8 @@ struct MediaViewer: View {
             Menu {
                 Section("Ansigtsgenkendelse på telefonen") {
                     ForEach(children) { c in
-                        if FaceIndex.shared.isFaceMatch(m, c.id) {
-                            Button { FaceIndex.shared.reject(m, isNot: c.id) } label: {
+                        if FaceIndex.shared.isFaceMatch(m, c.id) || FaceIndex.shared.isConfirmed(m, c.id) {
+                            Button { FaceIndex.shared.reject(m, isNot: c.id); faceAnswers += 1 } label: {
                                 Label("Det er ikke \(c.firstName)", systemImage: "xmark.circle")
                             }
                         } else if !m.isTagged(c.id) {
@@ -785,10 +787,31 @@ struct MediaViewer: View {
         }
     }
 
+    /// "Ja, det er Emma": tags the photo in Aula when allowed, and always remembers it on the phone
+    /// (the question goes away and the photo is in Emma's album).
     private func learnFace(_ m: Media, _ c: Child) async {
-        if await !FaceIndex.shared.confirm(m, is: c) {
-            tagError = String(localized: "Fandt ikke et ansigt på billedet.")
+        _ = await FaceIndex.shared.confirm(m, is: c)
+        if m.canEditTags == true {
+            tagging = true
+            defer { tagging = false }
+            do {
+                let updated = try await DataStore.shared.setTagged(c, true, in: m)
+                if let i = items.firstIndex(where: { $0.id == m.id }) { items[i] = updated }
+                await flash(String(localized: "\(c.firstName) er tagget i Aula"))
+                return
+            } catch {
+                tagError = String(localized: "Gemt på telefonen, men Aula afviste tagget: \(error.localizedDescription)")
+                return
+            }
         }
+        faceAnswers += 1   // redraw: the question goes away
+        await flash(String(localized: "Gemt: \(c.firstName) er på billedet"))
+    }
+
+    private func flash(_ text: String) async {
+        withAnimation { savedNote = text }
+        try? await Task.sleep(for: .seconds(1.5))
+        withAnimation { savedNote = nil }
     }
 
     /// Tag or untag my children in the current photo. Only where Aula allows it (`currentUserCanEditTags`).
@@ -829,8 +852,10 @@ struct MediaViewer: View {
     @ViewBuilder private func info(_ m: Media) -> some View {
         let mine = Set(children.map(\.id))
         let tags = m.tagList.sorted { mine.contains($0.id) && !mine.contains($1.id) }
+        let _ = faceAnswers
         let maybe = children.filter { FaceIndex.shared.isFaceMatch(m, $0.id) }
-        if m.title != nil || !tags.isEmpty || newIds.contains(m.id) || !maybe.isEmpty {
+        let confirmed = children.filter { FaceIndex.shared.isConfirmed(m, $0.id) }
+        if m.title != nil || !tags.isEmpty || newIds.contains(m.id) || !maybe.isEmpty || !confirmed.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(maybe) { c in
                     VStack(alignment: .leading, spacing: 10) {
@@ -840,7 +865,7 @@ struct MediaViewer: View {
                         }
                         // Far apart on purpose, so "no" isn't tapped by mistake.
                         HStack {
-                            Button { FaceIndex.shared.reject(m, isNot: c.id) } label: {
+                            Button { FaceIndex.shared.reject(m, isNot: c.id); faceAnswers += 1 } label: {
                                 Label("Nej", systemImage: "xmark").frame(minWidth: 96)
                             }
                             .buttonStyle(.bordered).tint(.white)
@@ -862,10 +887,18 @@ struct MediaViewer: View {
                     }
                     if let t = m.title { Text(t).font(.subheadline.weight(.semibold)).lineLimit(2) }
                 }
-                if !tags.isEmpty {
+                if !tags.isEmpty || !confirmed.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             Image(systemName: "tag.fill").font(.caption).accessibilityHidden(true)
+                            // Said "yes" on the phone (Aula doesn't let parents tag here).
+                            ForEach(confirmed) { c in
+                                Label(c.firstName, systemImage: "face.smiling")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(Palette.color(for: c.id, in: children), in: Capsule())
+                                    .accessibilityLabel(Text("\(c.firstName), genkendt på telefonen"))
+                            }
                             ForEach(tags, id: \.id) { t in
                                 let own = mine.contains(t.id)
                                 Text(t.name)

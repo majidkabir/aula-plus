@@ -143,6 +143,7 @@ final class FaceIndex {
         var found: [Int: [Media]] = [:]           // child id → matching photos (for the child's album)
         var schema: Int? = nil
         var boxes: [Int: [Int: [Float]]]? = nil   // photo id → child id → matched face (x, y, w, h; top-left)
+        var confirmed: [Int: Set<Int>]? = nil     // child id → photos the user said are them ("Ja, det er Emma")
     }
 
     private var store = Store()
@@ -187,20 +188,26 @@ final class FaceIndex {
         if changed { save() }
     }
 
-    /// Found by face (not tagged by staff), and not rejected by the user.
+    /// Found by face (not tagged by staff), not yet answered by the user: "Er det Emma?".
     func isFaceMatch(_ m: Media, _ childId: Int) -> Bool {
-        guard isEnabled, !m.isTagged(childId), !(store.rejected[childId]?.contains(m.id) ?? false) else { return false }
+        guard isEnabled, !m.isTagged(childId), !isConfirmed(m, childId),
+              !(store.rejected[childId]?.contains(m.id) ?? false) else { return false }
         return (store.scores[m.id]?[childId] ?? 0) >= Self.threshold
     }
 
-    /// Tagged, or found by face.
-    func shows(_ m: Media, _ childId: Int) -> Bool { m.isTagged(childId) || isFaceMatch(m, childId) }
+    /// The user said "Ja, det er Emma" (kept on the phone; tagged in Aula too where Aula allows it).
+    func isConfirmed(_ m: Media, _ childId: Int) -> Bool {
+        isEnabled && !m.isTagged(childId) && (store.confirmed?[childId]?.contains(m.id) ?? false)
+    }
+
+    /// Tagged, confirmed, or found by face.
+    func shows(_ m: Media, _ childId: Int) -> Bool { m.isTagged(childId) || isConfirmed(m, childId) || isFaceMatch(m, childId) }
 
     /// Photos found by face for the child's own album, newest scan first.
     func found(_ childId: Int) -> [Media] {
         guard isEnabled else { return [] }
         let rejected = store.rejected[childId] ?? []
-        return (store.found[childId] ?? []).filter { !rejected.contains($0.id) && isFaceMatch($0, childId) }
+        return (store.found[childId] ?? []).filter { !rejected.contains($0.id) && (isFaceMatch($0, childId) || isConfirmed($0, childId)) }
     }
 
     // MARK: Learning a child's face
@@ -272,8 +279,15 @@ final class FaceIndex {
         return CGRect(x: CGFloat(b[0]), y: CGFloat(b[1]), width: CGFloat(b[2]), height: CGFloat(b[3]))
     }
 
-    /// "Ja, det er Emma": learns the matched face (or the biggest face when nothing was matched).
+    /// "Ja, det er Emma": remembers the answer (the question goes away, the photo stays in Emma's album)
+    /// and learns the matched face, or the biggest face when nothing was matched. False when no face was learned.
     func confirm(_ m: Media, is child: Child) async -> Bool {
+        var c = store.confirmed ?? [:]
+        c[child.id, default: []].insert(m.id)
+        store.confirmed = c
+        store.rejected[child.id]?.remove(m.id)
+        if !(store.found[child.id] ?? []).contains(where: { $0.id == m.id }) { store.found[child.id, default: []].append(m) }
+        save()
         guard let image = await Self.image(m) else { return false }
         let faces = await FaceEngine.shared.faces(in: image)
         let target = faceBox(m, child.id)
@@ -291,6 +305,7 @@ final class FaceIndex {
 
     /// "Ikke Emma".
     func reject(_ m: Media, isNot childId: Int) {
+        store.confirmed?[childId]?.remove(m.id)
         store.rejected[childId, default: []].insert(m.id)
         save()
     }
