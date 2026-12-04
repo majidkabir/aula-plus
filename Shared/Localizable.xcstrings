@@ -10176,6 +10176,22 @@
           }
         }
       }
+    },
+    "Marker alle som læst": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark all as read"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "علامت‌گذاری همه به‌عنوان خوانده‌شده"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
