@@ -38,7 +38,7 @@ targets:
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.majidkabir.aulaplus.refresh]
         CFBundleDevelopmentRegion: da
-        CFBundleLocalizations: [da, en]
+        CFBundleLocalizations: [da, en, fa]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.majidkabir.aulaplus

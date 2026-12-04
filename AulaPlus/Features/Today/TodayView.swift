@@ -165,7 +165,7 @@ struct TodayView: View {
                         Text("Se dem i galleriet").font(.subheadline).foregroundStyle(Color.inkSoft)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.inkSoft)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.bold)).foregroundStyle(Color.inkSoft)
                 }
                 .cardStyle(padding: 14)
             }
@@ -185,7 +185,7 @@ struct TodayView: View {
                             .font(.caption).foregroundStyle(.secondary).lineLimit(3)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .padding(14)
                 .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -298,7 +298,7 @@ struct ChildDayCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(child.firstName).font(.title2.weight(.heavy))
                         Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
                     }
                     Text(child.institutionName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
