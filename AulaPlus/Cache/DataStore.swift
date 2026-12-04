@@ -209,6 +209,24 @@ final class DataStore {
     /// Total new photos in the gallery (badge on the Gallery row).
     var newGalleryCount: Int { Self.photoCount(galleryNotifications.filter { $0.isNewMedia || $0.isTaggedInMedia }) }
 
+    /// Posts opened in this app; they leave "Ulæste" at once, even before Aula catches up.
+    private(set) var readPostIds: Set<Int> = Set((UserDefaults.standard.array(forKey: "readPostIds") as? [Int]) ?? [])
+
+    /// Marks a post as read: here, and on Aula (opens it there like aula.dk, and clears its notifications).
+    func markRead(_ post: Post) async {
+        if readPostIds.insert(post.id).inserted {
+            UserDefaults.standard.set(Array(readPostIds.sorted(by: >).prefix(3000)), forKey: "readPostIds")
+        }
+        guard !Demo.isOn else { return }
+        _ = try? await AulaAPI.shared.post(id: post.id)
+        let list = (notifications.value ?? []).filter { $0.postId == post.id }
+        guard !list.isEmpty else { return }
+        let owners = (try? await AulaAPI.shared.bootstrap())?.guardianProfileIds ?? []
+        if (try? await AulaAPI.shared.deleteNotifications(list, fallbackOwners: owners)) != nil {
+            notifications.mutate { $0.removeAll { $0.postId == post.id } }
+        }
+    }
+
     /// Clears the new markers for `album` (and for the photos shown in it), on Aula too.
     func markSeen(_ album: Album, media: [Media]) async {
         let shown = Set(media.map(\.id))
