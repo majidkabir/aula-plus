@@ -232,7 +232,7 @@ struct OneDayRow: View {
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
@@ -298,7 +298,7 @@ struct WeekdayPlanRow: View {
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
         .contentShape(Rectangle())

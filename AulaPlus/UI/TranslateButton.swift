@@ -7,22 +7,49 @@ import Translation
 import FoundationModels
 #endif
 
-/// Small "Oversæt" button under Danish text. Shows the English text inline; tap again for the original.
-/// Uses Apple's Translate (iOS 18+) when it has Danish, else Apple Intelligence on the phone. Nothing leaves the phone.
+/// The language the "Oversæt" button translates into (Settings → "Oversæt til").
+enum TranslateTarget: String, CaseIterable, Identifiable {
+    case en, fa
+    var id: String { rawValue }
+    static let key = "translateTo"
+
+    /// The setting, else Persian when the app runs in Persian, else English.
+    static func current(_ stored: String? = UserDefaults.standard.string(forKey: key)) -> TranslateTarget {
+        if let stored, let t = TranslateTarget(rawValue: stored) { return t }
+        return Bundle.main.preferredLocalizations.first == "fa" ? .fa : .en
+    }
+
+    var name: String { self == .en ? "English" : "فارسی" }
+    var isRTL: Bool { self == .fa }
+    /// For Apple Intelligence.
+    var modelLanguage: String { self == .en ? "English" : "Persian (Farsi), in Persian script" }
+}
+
+/// Small "Oversæt" button under Danish text. Shows the translation inline; tap again for the original.
+/// English: Apple's Translate (iOS 18+), else Apple Intelligence. Persian: Apple Intelligence
+/// (Apple's Translate has no Persian). Everything runs on the phone.
 struct TranslateButton: View {
     let html: String
-    @State private var english: String?
+    @AppStorage(TranslateTarget.key) private var stored = ""
+    @State private var results: [TranslateTarget: String] = [:]
     @State private var showing = false
     @State private var busy = false
     @State private var failed: String?
     @State private var request = false   // runs Apple Translate (iOS 18+)
+    @Environment(\.layoutDirection) private var direction
+
+    private var target: TranslateTarget { TranslateTarget.current(stored.isEmpty ? nil : stored) }
 
     var body: some View {
         let text = HTML.plainText(html).trimmingCharacters(in: .whitespacesAndNewlines)
         if text.count > 3, Self.isDanish(text) {
             VStack(alignment: .leading, spacing: 4) {
-                if showing, let english {
-                    Text(english).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                if showing, let result = results[target] {
+                    // The translation reads in its own direction, whatever the app's layout is.
+                    let natural = (direction == .rightToLeft) == target.isRTL
+                    Text(result).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                        .multilineTextAlignment(natural ? .leading : .trailing)
+                        .frame(maxWidth: .infinity, alignment: natural ? .leading : .trailing)
                 }
                 Button { tap(text) } label: {
                     HStack(spacing: 4) {
@@ -34,47 +61,52 @@ struct TranslateButton: View {
                 .buttonStyle(.borderless)
                 .tint(Color.brand)
                 .disabled(busy)
-                .accessibilityHint(Text("Viser teksten på engelsk"))
+                .accessibilityHint(Text("Viser teksten oversat"))
             }
             .modifier(AppleTranslate(request: $request, text: text) { result in
                 busy = false
-                if let result { english = result; showing = true } else { Task { await viaModel(text) } }
+                if let result { results[.en] = result; showing = true } else { Task { await viaModel(text, .en) } }
             })
+            .onChange(of: stored) { _, _ in showing = false; failed = nil }
         }
     }
 
     private func tap(_ text: String) {
         if showing { showing = false; return }
-        if english != nil { showing = true; return }
+        if results[target] != nil { showing = true; return }
         failed = nil
         busy = true
+        let target = target
+        guard target == .en else { Task { await viaModel(text, target) }; return }
         if #available(iOS 18.0, *) {
             Task {
                 let status = await LanguageAvailability().status(from: Locale.Language(identifier: "da"),
                                                                  to: Locale.Language(identifier: "en"))
-                if status == .unsupported { await viaModel(text) }
+                if status == .unsupported { await viaModel(text, .en) }
                 else { request = true }
             }
         } else {
-            Task { await viaModel(text) }
+            Task { await viaModel(text, .en) }
         }
     }
 
     /// Apple Intelligence on the phone (Danish since iOS 26.1).
-    private func viaModel(_ text: String) async {
+    private func viaModel(_ text: String, _ target: TranslateTarget) async {
         defer { busy = false }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), AIModel.onDevice {
             do {
                 let session = LanguageModelSession(instructions:
-                    "Translate the user's text from Danish to English. Keep names, dates, times and line breaks. Output only the translation.")
-                english = try await session.respond(to: String(text.prefix(4000))).content
+                    "Translate the user's text from Danish to \(target.modelLanguage). Keep names, dates, times and line breaks. Output only the translation.")
+                results[target] = try await session.respond(to: String(text.prefix(4000))).content
                 showing = true
                 return
             } catch {}
         }
         #endif
-        failed = String(localized: "Oversættelse virker ikke på denne iPhone")
+        failed = target == .fa
+            ? String(localized: "Oversættelse til persisk kræver Apple Intelligence på denne iPhone")
+            : String(localized: "Oversættelse virker ikke på denne iPhone")
     }
 
     /// Danish, or Norwegian (the two are easy to mix up and Aula writes Danish).

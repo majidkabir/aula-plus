@@ -24,7 +24,7 @@ struct VacationRequestsView: View {
                                     .accessibilityLabel(Text("Besvaret"))
                             }
                             if r.isEditable {
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                             }
                         }
                         Text("\(r.childName) · \(r.start.formatted(.dateTime.day().month(.abbreviated))) – \(r.end.formatted(.dateTime.day().month(.abbreviated)))")

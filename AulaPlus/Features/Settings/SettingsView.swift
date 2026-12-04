@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmLogout = false
     @State private var notificationsOn = BackgroundRefresh.isEnabled
+    @AppStorage(TranslateTarget.key) private var translateTo = TranslateTarget.current().rawValue
     @State private var language: String = (UserDefaults.standard.array(forKey: "AppleLanguagesOverride") as? [String])?.first ?? ""
 
     @State private var useCloud = AIModel.cloudAllowed
@@ -142,6 +143,7 @@ struct SettingsView: View {
                         Text("Automatisk").tag("")
                         Text(verbatim: "Dansk").tag("da")
                         Text(verbatim: "English").tag("en")
+                        Text(verbatim: "فارسی").tag("fa")
                     } label: {
                         HStack(spacing: 12) {
                             IconTile(systemImage: "globe", color: .blue)
@@ -157,8 +159,16 @@ struct SettingsView: View {
                             UserDefaults.standard.set([lang], forKey: "AppleLanguagesOverride")
                         }
                     }
+                    Picker(selection: $translateTo) {
+                        ForEach(TranslateTarget.allCases) { t in Text(verbatim: t.name).tag(t.rawValue) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "translate", color: .teal)
+                            Text("Oversæt til")
+                        }
+                    }
                 } footer: {
-                    Text("Kræver genstart af appen.")
+                    Text("Sproget kræver genstart af appen. \"Oversæt\" under danske beskeder og opslag oversætter til det valgte sprog.")
                 }
                 Section {
                     Button("Ryd cache") { DiskCache.clear() }

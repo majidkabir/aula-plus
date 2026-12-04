@@ -162,7 +162,7 @@ struct WeekSwitcher: View {
     var body: some View {
         HStack(spacing: 4) {
             Button { shift(-7) } label: {
-                Image(systemName: "chevron.left").frame(width: 40, height: 40)
+                Image(systemName: "chevron.backward").frame(width: 40, height: 40)
                     .background(Color.cardSoft, in: Circle())
             }
             .accessibilityLabel(Text("Forrige uge"))
@@ -175,7 +175,7 @@ struct WeekSwitcher: View {
             .onTapGesture { date = .now }
             Spacer(minLength: 0)
             Button { shift(7) } label: {
-                Image(systemName: "chevron.right").frame(width: 40, height: 40)
+                Image(systemName: "chevron.forward").frame(width: 40, height: 40)
                     .background(Color.cardSoft, in: Circle())
             }
             .accessibilityLabel(Text("Næste uge"))

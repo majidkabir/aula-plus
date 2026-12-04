@@ -90,13 +90,29 @@ enum HTML {
 struct HTMLText: View {
     let html: String
     @State private var text: AttributedString?
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         Group {
             if let text { Text(text) } else { Text(HTML.plainText(html)) }
         }
+        // Danish text stays left-aligned in the Persian (right-to-left) app, and the other way round.
+        .multilineTextAlignment((direction == .rightToLeft) == HTML.isRTL(html) ? .leading : .trailing)
         .textSelection(.enabled)
         .tint(Color.brand)
         .task(id: html) { text = HTML.attributed(html) }
+    }
+}
+
+extension HTML {
+    /// True when the first letter is from a right-to-left script (Persian, Arabic, Hebrew).
+    static func isRTL(_ text: String) -> Bool {
+        for u in text.unicodeScalars where u.properties.isAlphabetic {
+            switch u.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return true
+            default: return false
+            }
+        }
+        return false
     }
 }
