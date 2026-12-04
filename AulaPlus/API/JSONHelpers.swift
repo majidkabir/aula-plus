@@ -16,7 +16,7 @@ struct FlexString: Decodable, Hashable {
     }
 }
 
-struct FlexInt: Decodable, Hashable {
+struct FlexInt: Decodable, Hashable, Sendable {
     let value: Int
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()

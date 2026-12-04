@@ -385,24 +385,31 @@ extension AulaAPI {
     }
 
     /// Birthdays of children at the given institutions in the next `days` days.
+    /// Asked one calendar month at a time: Aula matches birthdays on day and month, so a range
+    /// that crosses New Year (or is very long) comes back with only the first days.
     func birthdays(institutionCodes: [String], days: Int = 14) async throws -> [Birthday] {
         guard !institutionCodes.isEmpty else { return [] }
         let cal = Calendar.current
         let start = cal.startOfDay(for: .now)
         let end = cal.date(byAdding: .day, value: days, to: start)!
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        var q: [URLQueryItem] = [
-            .init(name: "start", value: f.string(from: start) + "T00:00:00.0000Z"),
-            .init(name: "end", value: f.string(from: end) + "T23:59:59.0000Z"),
-        ]
-        q += institutionCodes.map { .init(name: "instCodes[]", value: $0) }
-        let list: Lossy<BirthdayDTO> = try await call("calendar.getBirthdayEventsForInstitutions", query: q)
+        var ranges: [(Date, Date)] = []
+        var from = start
+        while from <= end {
+            let monthEnd = cal.date(byAdding: DateComponents(month: 1, day: -1),
+                                    to: cal.date(from: cal.dateComponents([.year, .month], from: from))!)!
+            let to = min(monthEnd, end)
+            ranges.append((from, to))
+            from = cal.date(byAdding: .day, value: 1, to: to)!
+        }
+        let parts = try await withThrowingTaskGroup(of: [BirthdayDTO].self) { group in
+            for (a, b) in ranges { group.addTask { try await self.birthdayDTOs(institutionCodes, from: a, to: b) } }
+            var all: [BirthdayDTO] = []
+            for try await part in group { all += part }
+            return all
+        }
         var seen = Set<Int>()
-        return list.items.compactMap { b -> Birthday? in
-            guard let id = b.institutionProfileId?.value, seen.insert(id).inserted,
-                  let born = b.birthday.flatMap(AulaDate.parse) else { return nil }
+        return parts.compactMap { b -> Birthday? in
+            guard let id = b.institutionProfileId?.value, let born = b.birthday.flatMap(AulaDate.parse) else { return nil }
             // Aula returns the birth date (midnight UTC); show the coming birthday.
             var utc = Calendar(identifier: .gregorian)
             utc.timeZone = TimeZone(identifier: "UTC")!
@@ -410,11 +417,24 @@ extension AulaAPI {
             parts.year = cal.component(.year, from: start)
             guard var next = cal.date(from: parts) else { return nil }
             if next < start { next = cal.date(byAdding: .year, value: 1, to: next) ?? next }
-            guard next <= end else { return nil }
+            guard next <= end, seen.insert(id).inserted else { return nil }
             return Birthday(id: id, name: b.name ?? "", date: next, group: b.mainGroupName?.nilIfEmpty,
                             institutionCode: b.institutionCode)
         }
         .sorted { $0.date < $1.date }
+    }
+
+    private func birthdayDTOs(_ codes: [String], from: Date, to: Date) async throws -> [BirthdayDTO] {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        var q: [URLQueryItem] = [
+            .init(name: "start", value: f.string(from: from) + "T00:00:00.0000Z"),
+            .init(name: "end", value: f.string(from: to) + "T23:59:59.0000Z"),
+        ]
+        q += codes.map { .init(name: "instCodes[]", value: $0) }
+        let list: Lossy<BirthdayDTO> = try await call("calendar.getBirthdayEventsForInstitutions", query: q)
+        return list.items
     }
 
     /// Marks notifications as seen on Aula (it deletes them, like the web app does).
@@ -491,7 +511,7 @@ extension MediaDTO {
     }
 }
 
-struct BirthdayDTO: Decodable {
+struct BirthdayDTO: Decodable, Sendable {
     let institutionProfileId: FlexInt?
     let birthday: String?
     let name: String?
