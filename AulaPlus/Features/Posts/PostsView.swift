@@ -11,7 +11,8 @@ struct PostsList: View {
     private var source: Loadable<[Post]> { filter == .all ? data.posts : (filtered ?? data.posts) }
 
     private var posts: [Post] {
-        let all = source.value ?? []
+        var all = source.value ?? []
+        if filter == .unread { all.removeAll { data.readPostIds.contains($0.id) } }
         guard !search.isEmpty else { return all }
         return all.filter { p in
             [p.title, p.author, HTML.plainText(p.html)].contains { $0.localizedCaseInsensitiveContains(search) }
@@ -145,6 +146,7 @@ struct PostDetailView: View {
                 Text(post.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 SummaryBox(key: "p\(post.id)", text: HTML.plainText(post.html))
                 SourceTasksBanner(source: .post(post.id))
+                    .task { await data.markRead(post) }
                 HStack(spacing: 10) {
                     InitialsAvatar(name: post.author, color: .purple, size: 32)
                     VStack(alignment: .leading, spacing: 0) {
