@@ -42,9 +42,8 @@ struct WeekMenu: Codable, Hashable, Identifiable {
 
 enum MenuParser {
     static let iso: Calendar = {
-        var c = Calendar(identifier: .iso8601)
-        c.timeZone = TimeZone(identifier: "Europe/Copenhagen")!
-        return c
+        // The phone's own time zone, so a day's midnight is that day wherever the dates are shown.
+        Calendar(identifier: .iso8601)
     }()
 
     private static let weekdays = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag"]
@@ -282,14 +281,15 @@ enum FoodPhotos {
         }
         let e = words(english.replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression))
         if !e.isEmpty {
-            out.append(e.prefix(6).joined(separator: " "))
+            // The dish itself first ("short spaghetti"), then with its main side, then the whole line.
             if let w = e.firstIndex(of: "with"), w > 0 {
                 let before = Array(e[..<w])
                 let after = Array(e[(w + 1)...]).filter { !["and", "a", "the", "of"].contains($0) }
-                if let first = after.first { out.append((before.suffix(1) + [first]).joined(separator: " ")) }
                 out.append(before.joined(separator: " "))
+                if let first = after.first { out.append((before.suffix(1) + [first]).joined(separator: " ")) }
                 if let last = before.last { out.append(last) }
             }
+            out.append(e.prefix(6).joined(separator: " "))
         }
         let d = words(danish)
         if let w = d.firstIndex(of: "med"), w > 0 { out.append(d[..<w].joined(separator: " ")) }
@@ -300,11 +300,20 @@ enum FoodPhotos {
 
     private struct Response: Decodable {
         struct Query: Decodable { let pages: [String: Page]? }
-        struct Page: Decodable { let index: Int?; let imageinfo: [Info]? }
+        struct Page: Decodable { let index: Int?; let title: String?; let imageinfo: [Info]? }
         struct Info: Decodable { let thumburl: String?; let extmetadata: Meta? }
         struct Meta: Decodable { let Artist: Value?; let LicenseShortName: Value? }
         struct Value: Decodable { let value: String? }
         let query: Query?
+    }
+
+    /// The file name has one of the query's food words ("spaghetti" in "Spaghetti_with_tuna.jpg").
+    static func relevant(_ title: String, to q: String) -> Bool {
+        let t = title.lowercased()
+        let skip: Set<String> = ["with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served"]
+        return q.lowercased().split(separator: " ").map(String.init)
+            .filter { $0.count >= 4 && !skip.contains($0) }
+            .contains { t.contains(String($0.prefix(max(4, $0.count - 2)))) }   // "spaghettier" ~ "spaghetti"
     }
 
     private static func search(_ q: String) async -> FoodPhoto? {
@@ -312,7 +321,7 @@ enum FoodPhotos {
         c.queryItems = [
             .init(name: "action", value: "query"), .init(name: "format", value: "json"),
             .init(name: "generator", value: "search"), .init(name: "gsrnamespace", value: "6"),
-            .init(name: "gsrlimit", value: "1"), .init(name: "gsrsearch", value: q + " filetype:bitmap"),
+            .init(name: "gsrlimit", value: "6"), .init(name: "gsrsearch", value: q + " filetype:bitmap"),
             .init(name: "prop", value: "imageinfo"), .init(name: "iiprop", value: "url|extmetadata"),
             .init(name: "iiurlwidth", value: "800"),
         ]
@@ -321,7 +330,9 @@ enum FoodPhotos {
         req.setValue("AulaPlus/1.0 (https://github.com/majidkabir/aula-plus)", forHTTPHeaderField: "User-Agent")
         guard let result = try? await URLSession.shared.data(for: req),
               let r = try? JSONDecoder().decode(Response.self, from: result.0),
-              let page = r.query?.pages?.values.min(by: { ($0.index ?? 0) < ($1.index ?? 0) }),
+              // Search hits can be any photo whose page mentions the words; keep one whose file name has the dish in it.
+              let page = r.query?.pages?.values.sorted(by: { ($0.index ?? 0) < ($1.index ?? 0) })
+                .first(where: { relevant($0.title ?? "", to: q) }),
               let info = page.imageinfo?.first, let thumb = info.thumburl.flatMap(URL.init(string:)) else { return nil }
         let artist = HTML.plainText(info.extmetadata?.Artist?.value ?? "")
             .components(separatedBy: " from ").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

@@ -48,6 +48,9 @@ final class MenuParserTests: XCTestCase {
 
     @MainActor func testPhotoQueries() {
         XCTAssertEqual(FoodPhotos.queries(english: "Short spaghetti with pumpkin/pepper sauce", danish: "Korte spaghettier med græskar"),
-                       ["short spaghetti with pumpkin pepper sauce", "spaghetti pumpkin", "short spaghetti", "spaghetti", "korte spaghettier"])
+                       ["short spaghetti", "spaghetti pumpkin", "spaghetti", "short spaghetti with pumpkin pepper sauce", "korte spaghettier"])
+        XCTAssertTrue(FoodPhotos.relevant("File:Spaghetti with tuna and pumpkin.jpg", to: "short spaghetti"))
+        XCTAssertFalse(FoodPhotos.relevant("File:Shakshuka in a bowl.jpg", to: "chili con beans"))
+        XCTAssertTrue(FoodPhotos.relevant("File:ChiliSinCarne.jpg", to: "chili sin carne"))
     }
 }
