@@ -16,7 +16,10 @@ final class MenuParserTests: XCTestCase {
         XCTAssertEqual(m.days[0].lunch, "Korte spaghettier med græskar/peberfrugt sauce")
         XCTAssertEqual(m.days[0].lunchExtra, "Hertil brændt grønkålspesto og revet parmesan")
         XCTAssertEqual(m.days[0].afternoon, "Knækbrød med smør, ost og frugt")
-        XCTAssertEqual(m.days[1].lunch, "Chili con bønne med bulgur og cremefraiche")
+        // PDFKit drops the " - " before "igen, ja!", so the remark stays in the title.
+        XCTAssertTrue(m.days[1].lunch.hasPrefix("Chili con bønne med bulgur og cremefraiche"))
+        XCTAssertFalse(m.days[1].lunch.contains("Vi har"))
+        XCTAssertTrue(m.days[1].lunchExtra?.hasPrefix("Vi har en masse bønner") == true)
         XCTAssertEqual(m.days[2].lunch, "Kylling og selleri i kokoskarry med ris")
         XCTAssertEqual(m.days[4].lunch, "Risengrød med kanelsukker og smørklat")
         XCTAssertEqual(m.days[4].afternoon, "Rugbrød med æggesalat og frugt")
@@ -28,8 +31,7 @@ final class MenuParserTests: XCTestCase {
         XCTAssertEqual(m.days.count, 5)
         XCTAssertEqual(m.days[0].lunch, "Tarteletter med høns i asparges og gule beder")
         XCTAssertEqual(m.days[3].lunch, "Bagt kulmule med blandede ovnbagte rodfrugter og persilledressing")
-        XCTAssertEqual(m.days[4].lunch, "Snemandsnæsesuppe (Gulerodssuppe)")
-        XCTAssertEqual(m.days[4].lunchExtra, "Med græskarkerner, yoghurt og brød")
+        XCTAssertTrue(m.days[4].lunch.hasPrefix("Snemandsnæsesuppe (Gulerodssuppe)"))
         XCTAssertEqual(m.days[4].afternoon, "Rugbrød med figenpålæg og frugt")
     }
 

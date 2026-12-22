@@ -97,7 +97,8 @@ enum MenuParser {
 
     /// "Dish. More words" or "Dish - more words" → ("Dish", "More words").
     static func split(_ s: String) -> (String, String?) {
-        let patterns = [#"\.\s+"#, #"\s+-\s*"#]
+        // PDFKit drops a lone " - " between words, so a long remark in brackets also starts the extra text.
+        let patterns = [#"\.\s+"#, #"\s+-\s*"#, #"\s+\((?=[^)]{25,})"#]
         var cut: Range<String.Index>?
         for p in patterns {
             if let r = s.range(of: p, options: .regularExpression), r.lowerBound < (cut?.lowerBound ?? s.endIndex) { cut = r }
