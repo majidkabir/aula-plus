@@ -30,7 +30,7 @@ final class MenuParserTests: XCTestCase {
         XCTAssertEqual(m.days[3].lunch, "Bagt kulmule med blandede ovnbagte rodfrugter og persilledressing")
         XCTAssertEqual(m.days[4].lunch, "Snemandsnæsesuppe (Gulerodssuppe)")
         XCTAssertEqual(m.days[4].lunchExtra, "Med græskarkerner, yoghurt og brød")
-        XCTAssertEqual(m.days[4].afternoon, "Rugbrød med genpålæg og frugt")
+        XCTAssertEqual(m.days[4].afternoon, "Rugbrød med figenpålæg og frugt")
     }
 
     func testNotAMenu() {

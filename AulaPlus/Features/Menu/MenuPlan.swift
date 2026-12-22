@@ -52,6 +52,8 @@ enum MenuParser {
     /// Reads "Menu uge 51" and the days Monday–Friday with "Frokost:" and "Eftermiddag:".
     /// Nil when the text doesn't look like a food menu.
     static func parse(_ text: String) -> (week: Int?, days: [DayMenu])? {
+        // PDFKit gives the dash in "Dish - more" as a soft hyphen (invisible); make every dash a plain one.
+        let text = text.replacingOccurrences(of: "[\u{00AD}\u{2010}-\u{2015}\u{2212}]", with: "-", options: .regularExpression)
         let lines = text.replacingOccurrences(of: "\r", with: "\n")
             .components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
