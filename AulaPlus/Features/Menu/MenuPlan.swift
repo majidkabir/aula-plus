@@ -271,14 +271,17 @@ enum FoodPhotos {
 
     private static func find(_ dish: String) async -> FoodPhoto? {
         let english = (try? await PersianTranslator.translate(dish, toEnglish: true)) ?? ""
-        let dishWords = words(english).filter { $0.count >= 3 && !stop.contains($0) && !skip.contains($0) }
+        // The words a photo must name; the Danish ones when the translation isn't there, so the
+        // same-food rule always holds (no photo rather than a wrong one).
+        let dishWords = words(english.isEmpty ? dish : english).filter { $0.count >= 3 && !stop.contains($0) && !skip.contains($0) }
         for q in queries(english: english, danish: dish) {
             if let p = await search(q, dishWords: dishWords) { return p }
         }
         return nil
     }
 
-    static let stop: Set<String> = ["and", "a", "an", "the", "of", "in", "on", "side", "with", "og", "i", "med", "til"]
+    static let stop: Set<String> = ["and", "a", "an", "the", "of", "in", "on", "side", "with",
+                                    "og", "i", "med", "til", "på", "af", "siden", "hertil"]
     static let skip: Set<String> = ["sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade", "oven", "roasted", "boiled"]
 
     static func words(_ s: String) -> [String] {
@@ -357,7 +360,7 @@ enum FoodPhotos {
             // with pumpkin sauce). No photo is better than a wrong one.
             let needed = min(2, max(1, dishWords.count))
             let pages = (r.query?.pages?.values.map { $0 } ?? [])
-                .filter { relevant($0.title ?? "", to: q) && (dishWords.isEmpty || score($0) >= needed) }
+                .filter { relevant($0.title ?? "", to: q) && score($0) >= needed }
                 .sorted { (score($0), -($0.index ?? 0)) > (score($1), -($1.index ?? 0)) }
             guard let page = pages.first, let info = page.imageinfo?.first,
                   let thumb = info.thumburl.flatMap(URL.init(string:)) else { continue }
