@@ -406,7 +406,7 @@ struct FoodPhotoView: View {
         }
         .accessibilityHidden(true)
         .contextMenu {
-            if photo != nil {
+            if showCredit, photo != nil {
                 Button(role: .destructive) {
                     FoodPhotos.hide(dish)
                     withAnimation { photo = nil }
