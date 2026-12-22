@@ -262,40 +262,55 @@ enum FoodPhotos {
 
     private static func find(_ dish: String) async -> FoodPhoto? {
         let english = (try? await PersianTranslator.translate(dish, toEnglish: true)) ?? ""
+        let dishWords = words(english).filter { $0.count >= 4 && !stop.contains($0) && !skip.contains($0) }
         for q in queries(english: english, danish: dish) {
-            if let p = await search(q) { return p }
+            if let p = await search(q, dishWords: dishWords) { return p }
         }
         return nil
     }
 
-    /// "Short spaghetti with pumpkin sauce" → that, then "short spaghetti", then "spaghetti".
+    static let stop: Set<String> = ["and", "a", "an", "the", "of", "in", "on", "side", "with", "og", "i", "med", "til"]
+    static let skip: Set<String> = ["sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade", "oven", "roasted", "boiled"]
+
+    static func words(_ s: String) -> [String] {
+        s.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { $0.count > 1 }
+    }
+
+    /// From the most telling to the widest: "spaghetti pumpkin", "spaghetti", …; "chicken curry" for
+    /// "chicken and celery in coconut curry with rice"; the bracketed plain name first when there is one.
     static func queries(english: String, danish: String) -> [String] {
-        func words(_ s: String) -> [String] {
-            s.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { $0.count > 1 }
-        }
         var out: [String] = []
-        // "Snowman nose soup (carrot soup)": the part in brackets is the plain name.
         if let open = english.firstIndex(of: "("), let close = english[open...].firstIndex(of: ")") {
-            let inner = words(String(english[english.index(after: open)..<close]))
+            let inner = words(String(english[english.index(after: open)..<close])).filter { !stop.contains($0) }
             if !inner.isEmpty { out.append(inner.joined(separator: " ")) }
         }
         let e = words(english.replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression))
-        if !e.isEmpty {
-            // The dish itself first ("short spaghetti"), then with its main side, then the whole line.
-            if let w = e.firstIndex(of: "with"), w > 0 {
-                let before = Array(e[..<w])
-                let after = Array(e[(w + 1)...]).filter { !["and", "a", "the", "of"].contains($0) }
-                out.append(before.joined(separator: " "))
-                if let first = after.first { out.append((before.suffix(1) + [first]).joined(separator: " ")) }
-                if let last = before.last { out.append(last) }
-            }
-            out.append(e.prefix(6).joined(separator: " "))
+        let w = e.firstIndex(of: "with")
+        let before = w.map { Array(e[..<$0]) } ?? e
+        let after = w.map { Array(e[($0 + 1)...]) }?.filter { !stop.contains($0) && !skip.contains($0) } ?? []
+        let core = before.filter { !stop.contains($0) && !skip.contains($0) }
+        if let head = core.first {
+            let tail = core.last!
+            let withSide = after.first.map { "\(head) \($0)" }
+            let headTail = head != tail ? "\(head) \(tail)" : nil
+            let coreQ = core.prefix(4).joined(separator: " ")
+            out += core.count >= 3 ? [coreQ, headTail, withSide, head].compactMap { $0 }
+                                   : [withSide, coreQ, headTail, head].compactMap { $0 }
         }
         let d = words(danish)
-        if let w = d.firstIndex(of: "med"), w > 0 { out.append(d[..<w].joined(separator: " ")) }
-        else if !d.isEmpty { out.append(d.prefix(3).joined(separator: " ")) }
+        if let m = d.firstIndex(of: "med"), m > 0 { out.append(d[..<m].joined(separator: " ")) }
+        else if !d.isEmpty { out.append(d.filter { !stop.contains($0) }.prefix(3).joined(separator: " ")) }
         var seen = Set<String>()
         return out.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    private static func stem(_ w: String) -> String { w.count >= 6 ? String(w.dropLast(2)) : w }
+
+    /// The file name has the query's first food word, the dish itself: "spaghetti" in
+    /// "Spaghetti_with_tuna.jpg" ("chili con beans" must not take "Coffee_beans.jpg").
+    static func relevant(_ title: String, to q: String) -> Bool {
+        guard let head = words(q).first(where: { $0.count >= 4 && !skip.contains($0) && !stop.contains($0) }) else { return false }
+        return title.lowercased().contains(stem(head))   // "spaghettier" ~ "spaghetti"
     }
 
     private struct Response: Decodable {
@@ -307,40 +322,40 @@ enum FoodPhotos {
         let query: Query?
     }
 
-    /// The file name has the query's first food word, the dish itself: "spaghetti" in
-    /// "Spaghetti_with_tuna.jpg" ("chili con beans" must not take "Coffee_beans.jpg").
-    static func relevant(_ title: String, to q: String) -> Bool {
-        let skip: Set<String> = ["with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade"]
-        guard let head = q.lowercased().split(separator: " ").map(String.init)
-            .first(where: { $0.count >= 4 && !skip.contains($0) }) else { return false }
-        let stem = head.count >= 6 ? String(head.dropLast(2)) : head   // "spaghettier" ~ "spaghetti"
-        return title.lowercased().contains(stem)
-    }
-
-    private static func search(_ q: String) async -> FoodPhoto? {
-        var c = URLComponents(string: "https://commons.wikimedia.org/w/api.php")!
-        c.queryItems = [
-            .init(name: "action", value: "query"), .init(name: "format", value: "json"),
-            .init(name: "generator", value: "search"), .init(name: "gsrnamespace", value: "6"),
-            .init(name: "gsrlimit", value: "6"), .init(name: "gsrsearch", value: q + " filetype:bitmap"),
-            .init(name: "prop", value: "imageinfo"), .init(name: "iiprop", value: "url|extmetadata"),
-            .init(name: "iiurlwidth", value: "800"),
-        ]
-        guard let url = c.url else { return nil }
-        var req = URLRequest(url: url)
-        req.setValue("AulaPlus/1.0 (https://github.com/majidkabir/aula-plus)", forHTTPHeaderField: "User-Agent")
-        guard let result = try? await URLSession.shared.data(for: req),
-              let r = try? JSONDecoder().decode(Response.self, from: result.0),
-              // Search hits can be any photo whose page mentions the words; keep one whose file name has the dish in it.
-              let page = r.query?.pages?.values.sorted(by: { ($0.index ?? 0) < ($1.index ?? 0) })
-                .first(where: { relevant($0.title ?? "", to: q) }),
-              let info = page.imageinfo?.first, let thumb = info.thumburl.flatMap(URL.init(string:)) else { return nil }
-        let artist = HTML.plainText(info.extmetadata?.Artist?.value ?? "")
-            .components(separatedBy: " from ").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let license = info.extmetadata?.LicenseShortName?.value ?? ""
-        let credit = [artist.isEmpty ? nil : String(artist.prefix(40)), license.isEmpty ? nil : license, "Wikimedia Commons"]
-            .compactMap { $0 }.joined(separator: " · ")
-        return FoodPhoto(url: thumb, credit: credit)
+    /// Photos (JPEG) in Commons' food categories first, then any photo; the file name must have the
+    /// dish in it, and the one naming most of the dish's words wins.
+    private static func search(_ q: String, dishWords: [String]) async -> FoodPhoto? {
+        for scope in [" deepcategory:Food filemime:image/jpeg", " filemime:image/jpeg"] {
+            var c = URLComponents(string: "https://commons.wikimedia.org/w/api.php")!
+            c.queryItems = [
+                .init(name: "action", value: "query"), .init(name: "format", value: "json"),
+                .init(name: "generator", value: "search"), .init(name: "gsrnamespace", value: "6"),
+                .init(name: "gsrlimit", value: "8"), .init(name: "gsrsearch", value: q + scope),
+                .init(name: "prop", value: "imageinfo"), .init(name: "iiprop", value: "url|extmetadata"),
+                .init(name: "iiurlwidth", value: "800"),
+            ]
+            guard let url = c.url else { return nil }
+            var req = URLRequest(url: url)
+            req.setValue("AulaPlus/1.0 (https://github.com/majidkabir/aula-plus)", forHTTPHeaderField: "User-Agent")
+            guard let result = try? await URLSession.shared.data(for: req),
+                  let r = try? JSONDecoder().decode(Response.self, from: result.0) else { continue }
+            func score(_ p: Response.Page) -> Int {
+                let t = (p.title ?? "").lowercased()
+                return dishWords.filter { t.contains(stem($0)) }.count
+            }
+            let pages = (r.query?.pages?.values.map { $0 } ?? [])
+                .filter { relevant($0.title ?? "", to: q) }
+                .sorted { (score($0), -($0.index ?? 0)) > (score($1), -($1.index ?? 0)) }
+            guard let page = pages.first, let info = page.imageinfo?.first,
+                  let thumb = info.thumburl.flatMap(URL.init(string:)) else { continue }
+            let artist = HTML.plainText(info.extmetadata?.Artist?.value ?? "")
+                .components(separatedBy: " from ").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let license = info.extmetadata?.LicenseShortName?.value ?? ""
+            let credit = [artist.isEmpty ? nil : String(artist.prefix(40)), license.isEmpty ? nil : license, "Wikimedia Commons"]
+                .compactMap { $0 }.joined(separator: " · ")
+            return FoodPhoto(url: thumb, credit: credit)
+        }
+        return nil
     }
 }
 
