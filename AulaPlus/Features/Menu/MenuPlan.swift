@@ -244,8 +244,17 @@ enum FoodPhotos {
     }()
     private static var running: [String: Task<FoodPhoto?, Never>] = [:]
 
+    /// Dishes whose photo the user said is wrong ("Forkert billede").
+    private static var hidden = Set(UserDefaults.standard.stringArray(forKey: "foodPhotosHidden") ?? [])
+
+    static func hide(_ dish: String) {
+        hidden.insert(dish.lowercased())
+        UserDefaults.standard.set(Array(hidden), forKey: "foodPhotosHidden")
+    }
+
     static func photo(for dish: String) async -> FoodPhoto? {
         let key = dish.lowercased()
+        if hidden.contains(key) { return nil }
         if let hit = cache[key] { return hit }
         if let t = running[key] { return await t.value }
         let task = Task { await find(dish) }
@@ -343,8 +352,12 @@ enum FoodPhotos {
                 let t = (p.title ?? "").lowercased()
                 return dishWords.filter { t.contains(stem($0)) }.count
             }
+            // Only a photo of the same food: the file name must have the dish and, for a dish of
+            // several words, at least two of them ("Spaghetti with tuna and pumpkin" for spaghetti
+            // with pumpkin sauce). No photo is better than a wrong one.
+            let needed = min(2, max(1, dishWords.count))
             let pages = (r.query?.pages?.values.map { $0 } ?? [])
-                .filter { relevant($0.title ?? "", to: q) }
+                .filter { relevant($0.title ?? "", to: q) && (dishWords.isEmpty || score($0) >= needed) }
                 .sorted { (score($0), -($0.index ?? 0)) > (score($1), -($1.index ?? 0)) }
             guard let page = pages.first, let info = page.imageinfo?.first,
                   let thumb = info.thumburl.flatMap(URL.init(string:)) else { continue }
@@ -392,6 +405,14 @@ struct FoodPhotoView: View {
             }
         }
         .accessibilityHidden(true)
+        .contextMenu {
+            if photo != nil {
+                Button(role: .destructive) {
+                    FoodPhotos.hide(dish)
+                    withAnimation { photo = nil }
+                } label: { Label("Forkert billede – skjul det", systemImage: "eye.slash") }
+            }
+        }
         .task(id: dish) {
             photo = await FoodPhotos.photo(for: dish)
             done = true

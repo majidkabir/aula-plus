@@ -10352,6 +10352,22 @@
           }
         }
       }
+    },
+    "Forkert billede – skjul det": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong photo – hide it"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عکس اشتباه است – پنهانش کن"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
