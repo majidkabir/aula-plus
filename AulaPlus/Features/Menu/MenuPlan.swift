@@ -271,7 +271,7 @@ enum FoodPhotos {
 
     private static func find(_ dish: String) async -> FoodPhoto? {
         let english = (try? await PersianTranslator.translate(dish, toEnglish: true)) ?? ""
-        let dishWords = words(english).filter { $0.count >= 4 && !stop.contains($0) && !skip.contains($0) }
+        let dishWords = words(english).filter { $0.count >= 3 && !stop.contains($0) && !skip.contains($0) }
         for q in queries(english: english, danish: dish) {
             if let p = await search(q, dishWords: dishWords) { return p }
         }
