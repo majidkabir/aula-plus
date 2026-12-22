@@ -52,5 +52,6 @@ final class MenuParserTests: XCTestCase {
         XCTAssertTrue(FoodPhotos.relevant("File:Spaghetti with tuna and pumpkin.jpg", to: "short spaghetti"))
         XCTAssertFalse(FoodPhotos.relevant("File:Shakshuka in a bowl.jpg", to: "chili con beans"))
         XCTAssertTrue(FoodPhotos.relevant("File:ChiliSinCarne.jpg", to: "chili sin carne"))
+        XCTAssertFalse(FoodPhotos.relevant("File:Coffee beans.jpg", to: "chili con beans"))
     }
 }

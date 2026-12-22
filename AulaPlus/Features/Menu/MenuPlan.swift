@@ -307,13 +307,14 @@ enum FoodPhotos {
         let query: Query?
     }
 
-    /// The file name has one of the query's food words ("spaghetti" in "Spaghetti_with_tuna.jpg").
+    /// The file name has the query's first food word, the dish itself: "spaghetti" in
+    /// "Spaghetti_with_tuna.jpg" ("chili con beans" must not take "Coffee_beans.jpg").
     static func relevant(_ title: String, to q: String) -> Bool {
-        let t = title.lowercased()
-        let skip: Set<String> = ["with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served"]
-        return q.lowercased().split(separator: " ").map(String.init)
-            .filter { $0.count >= 4 && !skip.contains($0) }
-            .contains { t.contains(String($0.prefix(max(4, $0.count - 2)))) }   // "spaghettier" ~ "spaghetti"
+        let skip: Set<String> = ["with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade"]
+        guard let head = q.lowercased().split(separator: " ").map(String.init)
+            .first(where: { $0.count >= 4 && !skip.contains($0) }) else { return false }
+        let stem = head.count >= 6 ? String(head.dropLast(2)) : head   // "spaghettier" ~ "spaghetti"
+        return title.lowercased().contains(stem)
     }
 
     private static func search(_ q: String) async -> FoodPhoto? {
