@@ -53,6 +53,7 @@ struct LoginView: View {
             Button {
                 Demo.enter()
                 ParentTaskFinder.shared.reload()
+                MenuStore.shared.load()
                 Task { await app.start() }
             } label: {
                 Text("Se demo uden login").font(.subheadline.weight(.semibold))

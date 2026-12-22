@@ -39,7 +39,7 @@ jobs:
           test -d build/Build/Products/Debug-iphonesimulator/AulaPlus.app
       - name: Capture
         env:
-          SCREENS: today messages thread compose calendar event createEvent weekPlan more post child tasks presence profile contacts groups search consents birthdays importantDates documents vacations login notifications settings gallery album createAlbum empty lock
+          SCREENS: today messages thread compose calendar event createEvent weekPlan more post child tasks presence profile contacts groups search consents birthdays menu importantDates documents vacations login notifications settings gallery album createAlbum empty lock
         run: |
           UDID=${{ steps.sim.outputs.udid }}
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/AulaPlus.app
@@ -63,7 +63,7 @@ jobs:
           done
           # Persian: right-to-left layout.
           xcrun simctl ui "$UDID" appearance light
-          for screen in today messages thread post calendar presence settings tasks; do
+          for screen in today messages thread post calendar presence settings tasks menu; do
             xcrun simctl terminate "$UDID" com.majidkabir.aulaplus 2>/dev/null || true
             xcrun simctl launch "$UDID" com.majidkabir.aulaplus -demo YES -screen $screen -AppleLanguages "(fa)" -AppleLocale fa_DK
             sleep 5

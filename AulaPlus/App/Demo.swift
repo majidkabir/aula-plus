@@ -119,9 +119,39 @@ enum Demo {
         Post(id: 2, title: "Nyt fra skolebestyrelsen", html: "<p>Referat fra seneste møde er nu tilgængeligt.</p>",
              date: ago(60 * 30), author: "Skolebestyrelsen", isImportant: false,
              attachments: [Attachment(name: "Referat.pdf", url: nil)], canComment: false),
+        Post(id: 4, title: "Menu uge \(MenuParser.iso.component(.weekOfYear, from: .now))", html: "<p>Hermed ugens menu. Velbekomme!</p>",
+             date: ago(60 * 24 * 2), author: "Børnehuset Solsikken", isImportant: false,
+             attachments: [Attachment(name: "Menu.pdf", url: nil)], canComment: false),
         Post(id: 3, title: "Lus i 3.A", html: "<p>Tjek venligst jeres børns hår i weekenden.</p>",
              date: ago(60 * 24 * 3), author: "Line Hansen", isImportant: false, attachments: [], canComment: true),
     ]}
+
+    /// This week's menu, as read from a real menu PDF.
+    static var menus: [WeekMenu] {
+        let text = """
+            Menu uge 51
+            Mandag
+            Frokost: Korte spaghettier med græskar/peberfrugt sauce. Hertil brændt grønkålspesto og revet parmesan.
+            Eftermiddag: Knækbrød med smør, ost og frugt.
+            Tirsdag
+            Frokost: Chili con bønne med bulgur og cremefraiche - igen, ja!
+            Eftermiddag: Ølandsbrød med smør og frugt.
+            Onsdag
+            Frokost: Kylling og selleri i kokoskarry med ris.
+            Eftermiddag: Rugbrød med makrelsalat og grønt.
+            Torsdag
+            Frokost: Tærte med spinat og laks med gulerodsråkost på siden.
+            Eftermiddag: Ølandsbrød med smør og frugt.
+            Fredag
+            Frokost: Risengrød med kanelsukker og smørklat.
+            Eftermiddag: Rugbrød med æggesalat og frugt.
+            """
+        guard let parsed = MenuParser.parse(text) else { return [] }
+        let now = Date.now
+        let week = MenuParser.iso.component(.weekOfYear, from: now)
+        return [WeekMenu(year: MenuParser.iso.component(.yearForWeekOfYear, from: now), week: week, days: parsed.days,
+                         postId: 4, postTitle: "Menu uge \(week)", fileName: "Menu.pdf", fileURL: nil)]
+    }
 
     static var importantDates: [ImportantDate] {[
         ImportantDate(id: "d1", title: "Forældremøde 3.A", start: at(1, 17), allDay: false),
@@ -237,7 +267,7 @@ enum Demo {
 /// navigation path: mixing `NavigationLink { View }` with value links in a path-based
 /// stack makes SwiftUI push the wrong screens (e.g. the gallery again on top of an album).
 enum Route: Hashable {
-    case posts, gallery, importantDates, documents, contacts, vacations, notifications, settings, tasks, profile, presence, birthdays
+    case posts, gallery, importantDates, documents, contacts, vacations, notifications, settings, tasks, profile, presence, birthdays, menu
     case contact(Contact)
     case groups, search, consents
     case group(AulaGroup)

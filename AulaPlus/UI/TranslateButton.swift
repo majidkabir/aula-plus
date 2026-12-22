@@ -10,20 +10,22 @@ import FoundationModels
 import MLKitTranslate
 #endif
 
-/// Danish → Persian with Google's ML Kit on the phone (the language pack, ~30 MB, is downloaded once;
-/// the text itself never leaves the phone).
+/// Danish → Persian or English with Google's ML Kit on the phone (the Danish language pack,
+/// ~30 MB, is downloaded once; the text itself never leaves the phone).
 @MainActor
 enum PersianTranslator {
     #if canImport(MLKitTranslate)
-    private static var translator: Translator?
+    private static var translators: [String: Translator] = [:]
     #endif
     private static var cache: [String: String] = [:]
 
-    static func translate(_ text: String) async throws -> String {
-        if let hit = cache[text] { return hit }
+    static func translate(_ text: String, toEnglish: Bool = false) async throws -> String {
+        let key = (toEnglish ? "en:" : "fa:") + text
+        if let hit = cache[key] { return hit }
         #if canImport(MLKitTranslate)
-        let t = translator ?? Translator.translator(options: TranslatorOptions(sourceLanguage: .danish, targetLanguage: .persian))
-        translator = t
+        let target: TranslateLanguage = toEnglish ? .english : .persian
+        let t = translators[target.rawValue] ?? Translator.translator(options: TranslatorOptions(sourceLanguage: .danish, targetLanguage: target))
+        translators[target.rawValue] = t
         let conditions = ModelDownloadConditions(allowsCellularAccess: true, allowsBackgroundDownloading: true)
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             t.downloadModelIfNeeded(with: conditions) { @Sendable error in
@@ -43,7 +45,7 @@ enum PersianTranslator {
             out.append(line)
         }
         let joined = out.joined(separator: "\n")
-        cache[text] = joined
+        cache[key] = joined
         return joined
         #else
         throw CocoaError(.featureUnsupported)

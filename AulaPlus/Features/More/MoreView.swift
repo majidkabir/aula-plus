@@ -19,6 +19,7 @@ struct MoreView: View {
                     }
                     NavigationLink(value: Route.importantDates) { row("Vigtige datoer", "star.fill", .yellow) }
                     NavigationLink(value: Route.birthdays) { row("Fødselsdage", "birthday.cake.fill", .pink) }
+                    NavigationLink(value: Route.menu) { row("Madplan", "fork.knife", .orange) }
                     NavigationLink(value: Route.documents) { row("Dokumenter", "doc.text.fill", .blue) }
                     NavigationLink(value: Route.contacts) { row("Kontakter", "person.2.fill", .green) }
                     NavigationLink(value: Route.groups) { row("Grupper", "person.3.fill", .cyan) }
@@ -108,6 +109,7 @@ struct RouteView: View {
         case .task(let t): TaskDetailView(task: t)
         case .profile: MyProfileView()
         case .birthdays: BirthdaysView()
+        case .menu: MenuPlanView()
         case .presence: PresenceHubView()
         case .contact(let c): ContactDetailView(contact: c)
         case .groups: GroupsView()
