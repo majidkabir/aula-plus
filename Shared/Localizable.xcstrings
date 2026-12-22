@@ -10192,6 +10192,166 @@
           }
         }
       }
+    },
+    "Madplan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Food menu"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برنامه غذایی"
+          }
+        }
+      }
+    },
+    "Frokost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunch"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ناهار"
+          }
+        }
+      }
+    },
+    "· I dag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Today"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· امروز"
+          }
+        }
+      }
+    },
+    "Eftermiddag: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afternoon: %@"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عصرانه: %@"
+          }
+        }
+      }
+    },
+    "Frokost i dag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunch today"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ناهار امروز"
+          }
+        }
+      }
+    },
+    "Se ugens madplan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See this week's food menu"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دیدن برنامه غذایی این هفته"
+          }
+        }
+      }
+    },
+    "Ingen madplan endnu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No food menu yet"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هنوز برنامه غذایی‌ای نیست"
+          }
+        }
+      }
+    },
+    "Når institutionen lægger ugens menu som PDF i et opslag, vises den her.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the institution posts the week's menu as a PDF, it shows here."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وقتی مؤسسه منوی هفته را به‌صورت PDF در یک پست بگذارد، اینجا نمایش داده می‌شود."
+          }
+        }
+      }
+    },
+    "Menuen læses fra PDF'en i opslaget. Billederne er eksempler fra Wikimedia Commons – ikke institutionens mad.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The menu is read from the PDF in the post. The photos are examples from Wikimedia Commons – not the institution's food."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "منو از فایل PDF پست خوانده می‌شود. عکس‌ها نمونه‌هایی از Wikimedia Commons هستند، نه غذای خود مؤسسه."
+          }
+        }
+      }
+    },
+    "Foto: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo: %@"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عکس: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -96,11 +96,12 @@ final class AppModel {
             case "createEvent": selectedTab = .calendar
             case "compose": selectedTab = .messages
             case "createAlbum": selectedTab = .more; morePath.append(Route.gallery)
-            case "profile", "birthdays", "contacts", "groups", "search", "consents", "importantDates", "documents", "posts", "vacations":
+            case "profile", "birthdays", "menu", "contacts", "groups", "search", "consents", "importantDates", "documents", "posts", "vacations":
                 selectedTab = .more
                 let r: Route = switch Demo.screen {
                 case "profile": .profile
                 case "birthdays": .birthdays
+                case "menu": .menu
                 case "contacts": .contacts
                 case "groups": .groups
                 case "search": .search
@@ -143,8 +144,10 @@ final class AppModel {
     func logout() async {
         let wasDemo = Demo.isOn
         ParentTaskFinder.shared.didLogOut(wasDemo: wasDemo)   // before leaving the demo, so the right file is cleared
+        MenuStore.shared.didLogOut()
         Demo.leave()
         ParentTaskFinder.shared.reload()
+        MenuStore.shared.load()
         await TokenStore.shared.clear()
         await AulaAPI.shared.reset()
         DiskCache.clear()

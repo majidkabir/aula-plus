@@ -158,6 +158,7 @@ struct PostDetailView: View {
                 Text(post.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 SummaryBox(key: "p\(post.id)", text: HTML.plainText(post.html))
                 SourceTasksBanner(source: .post(post.id))
+                MenuPostBanner(post: post)
                 HStack(spacing: 10) {
                     InitialsAvatar(name: post.author, color: .purple, size: 32)
                     VStack(alignment: .leading, spacing: 0) {

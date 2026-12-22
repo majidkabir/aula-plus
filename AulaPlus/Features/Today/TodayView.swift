@@ -40,6 +40,7 @@ struct TodayView: View {
                         .buttonStyle(.plain)
                     }
 
+                    TodayMenuCard()
                     ParentTasksCard()
                     unreadSection
                     importantPosts
@@ -77,6 +78,7 @@ struct TodayView: View {
                 async let h: () = data.birthdays.load(maxAge: 6 * 3600)
                 _ = await (a, b, c, d, e, f, g, h)
                 findTasks()
+                await MenuStore.shared.refresh(posts: data.posts.value ?? [])
             }
             .onChange(of: data.threads.value) { _, _ in findTasks() }
             .onChange(of: data.posts.value) { _, _ in findTasks() }

@@ -1,0 +1,51 @@
+import XCTest
+import PDFKit
+@testable import AulaPlus
+
+/// The institution's real menu PDFs (weeks 50 and 51), read the way the app reads them.
+final class MenuParserTests: XCTestCase {
+    private func text(_ name: String) throws -> String {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "pdf"))
+        return try XCTUnwrap(PDFDocument(url: url)?.string)
+    }
+
+    func testWeek51() throws {
+        let m = try XCTUnwrap(MenuParser.parse(try text("menu-uge51")))
+        XCTAssertEqual(m.week, 51)
+        XCTAssertEqual(m.days.map(\.weekday), [1, 2, 3, 4, 5])
+        XCTAssertEqual(m.days[0].lunch, "Korte spaghettier med græskar/peberfrugt sauce")
+        XCTAssertEqual(m.days[0].lunchExtra, "Hertil brændt grønkålspesto og revet parmesan")
+        XCTAssertEqual(m.days[0].afternoon, "Knækbrød med smør, ost og frugt")
+        XCTAssertEqual(m.days[1].lunch, "Chili con bønne med bulgur og cremefraiche")
+        XCTAssertEqual(m.days[2].lunch, "Kylling og selleri i kokoskarry med ris")
+        XCTAssertEqual(m.days[4].lunch, "Risengrød med kanelsukker og smørklat")
+        XCTAssertEqual(m.days[4].afternoon, "Rugbrød med æggesalat og frugt")
+    }
+
+    func testWeek50() throws {
+        let m = try XCTUnwrap(MenuParser.parse(try text("menu-uge50")))
+        XCTAssertEqual(m.week, 50)
+        XCTAssertEqual(m.days.count, 5)
+        XCTAssertEqual(m.days[0].lunch, "Tarteletter med høns i asparges og gule beder")
+        XCTAssertEqual(m.days[3].lunch, "Bagt kulmule med blandede ovnbagte rodfrugter og persilledressing")
+        XCTAssertEqual(m.days[4].lunch, "Snemandsnæsesuppe (Gulerodssuppe)")
+        XCTAssertEqual(m.days[4].lunchExtra, "Med græskarkerner, yoghurt og brød")
+        XCTAssertEqual(m.days[4].afternoon, "Rugbrød med genpålæg og frugt")
+    }
+
+    func testNotAMenu() {
+        XCTAssertNil(MenuParser.parse("Referat fra bestyrelsesmødet. Mandag talte vi om budgettet."))
+    }
+
+    func testWeekDates() {
+        XCTAssertEqual(MenuParser.year(for: 1, near: MenuParser.iso.date(from: DateComponents(year: 2026, month: 12, day: 30))!), 2027)
+        let m = WeekMenu(year: 2026, week: 51, days: [], postId: 1, postTitle: "", fileName: "", fileURL: nil)
+        let monday = m.date(of: 1)!
+        XCTAssertEqual(MenuParser.iso.dateComponents([.month, .day], from: monday), DateComponents(month: 12, day: 14))
+    }
+
+    @MainActor func testPhotoQueries() {
+        XCTAssertEqual(FoodPhotos.queries(english: "Short spaghetti with pumpkin/pepper sauce", danish: "Korte spaghettier med græskar"),
+                       ["short spaghetti with pumpkin pepper sauce", "spaghetti pumpkin", "short spaghetti", "spaghetti", "korte spaghettier"])
+    }
+}
